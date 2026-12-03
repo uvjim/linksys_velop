@@ -1,0 +1,177 @@
+name: Build & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (for example, 2026.1.0 or 2026.1.0b1)"
+        required: true
+        type: string
+      dry_run:
+        description: "Preview only; do not commit, tag, build, or release"
+        required: true
+        type: boolean
+        default: true
+
+run-name: "Build and release ${{ inputs.version }}"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  ARTIFACT_PATH: artifacts
+
+jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    outputs:
+      beta_release: ${{ steps.release_info.outputs.beta_release }}
+      tag: ${{ steps.release_info.outputs.tag }}
+      package_name: ${{ steps.package.outputs.name }}
+
+    steps:
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]{4}\.(0?[1-9]|1[0-2])\.[0-9]+(b[0-9]+)?$ ]]; then
+            echo "Invalid version: $VERSION"
+            echo "Expected format like 2026.1.0 or 2026.1.0b1"
+            exit 1
+          fi
+
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Find integration folder
+        id: package
+        shell: bash
+        run: |
+          shopt -s nullglob
+          folders=(custom_components/*/)
+
+          if (( ${#folders[@]} != 1 )); then
+            echo "Expected exactly one folder under custom_components; found ${#folders[@]}."
+            exit 1
+          fi
+
+          name="$(basename "${folders[0]}")"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Update manifest version in runner checkout
+        env:
+          VERSION: ${{ inputs.version }}
+          PACKAGE_NAME: ${{ steps.package.outputs.name }}
+        run: |
+          manifest="custom_components/${PACKAGE_NAME}/manifest.json"
+          jq --arg version "$VERSION" '.version = $version' "$manifest" > manifest.tmp
+          mv manifest.tmp "$manifest"
+
+      - name: Preview manifest change
+        env:
+          PACKAGE_NAME: ${{ steps.package.outputs.name }}
+        run: |
+          git diff -- "custom_components/${PACKAGE_NAME}/manifest.json"
+
+      - name: Commit manifest and create tag
+        if: ${{ !inputs.dry_run }}
+        id: release_info
+        env:
+          VERSION: ${{ inputs.version }}
+          PACKAGE_NAME: ${{ steps.package.outputs.name }}
+        run: |
+          set -euo pipefail
+
+          TAG="$VERSION"
+          MANIFEST="custom_components/${PACKAGE_NAME}/manifest.json"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add "$MANIFEST"
+
+          if git diff --cached --quiet; then
+            echo "Manifest already has version $VERSION; no manifest commit needed."
+          else
+            git commit -m "Release $VERSION"
+            git push origin HEAD:main
+          fi
+
+          RELEASE_COMMIT="$(git rev-parse HEAD)"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; refusing to overwrite it."
+            exit 1
+          fi
+
+          git tag "$TAG" "$RELEASE_COMMIT"
+          git push origin "$TAG"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          if [[ "$VERSION" == *b* ]]; then
+            echo "beta_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "beta_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build
+    if: ${{ !inputs.dry_run }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      PACKAGE_NAME: ${{ needs.prepare.outputs.package_name }}
+    steps:
+      - name: Check out tagged commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Prepare artifacts location
+        run: mkdir -p "${ARTIFACT_PATH}"
+
+      - name: Create the zip file
+        run: |
+          cd "custom_components/${PACKAGE_NAME}"
+          zip -r "${PACKAGE_NAME}.zip" ./
+          mv "${PACKAGE_NAME}.zip" "../../${ARTIFACT_PATH}/"
+
+      - name: Upload the artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.package_name }}
+          path: ${{ env.ARTIFACT_PATH }}
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Release
+    if: ${{ !inputs.dry_run }}
+    needs:
+      - prepare
+      - build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.prepare.outputs.package_name }}
+          path: ${{ needs.prepare.outputs.package_name }}
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          draft: true
+          files: ./${{ needs.prepare.outputs.package_name }}/${{ needs.prepare.outputs.package_name }}.zip
+          generate_release_notes: true
+          prerelease: ${{ needs.prepare.outputs.beta_release }}
