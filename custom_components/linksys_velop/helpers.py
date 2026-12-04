@@ -11,7 +11,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
 from homeassistant.helpers.entity_registry import EntityRegistry, RegistryEntry
-from homeassistant.helpers.typing import UNDEFINED, UndefinedType
 from homeassistant.loader import Integration, async_get_integration
 from homeassistant.util import slugify
 from pyvelop.mesh import MeshSnapshot
@@ -28,7 +27,7 @@ _LOGGER: Logger = Logger(logging.getLogger(__name__))
 
 def generate_unique_id(
     prefix: str | None,
-    suffix: str | UndefinedType | None,
+    suffix: str | None,
     separator: str = "-",
 ) -> str:
     """Generate the unique ID for an entity using the given information.
@@ -39,7 +38,7 @@ def generate_unique_id(
     :returns: A string containing the unique ID.
     """
 
-    if not prefix or not suffix and UNDEFINED not in (prefix, suffix):
+    if not prefix or not suffix:
         raise ValueError("Both prefix and suffix should be provided.")
 
     prefix_slug = slugify(prefix, separator=separator)

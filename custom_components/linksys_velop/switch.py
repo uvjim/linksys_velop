@@ -3,7 +3,7 @@
 # region #-- imports --#
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, cast, override
 
@@ -43,6 +43,7 @@ class LinksysVelopSwitchEntityDescription(
 ):
     """Describes Velop switch entity."""
 
+    name: str = field()
     esa_fn: Callable[..., dict[str, Any]] | None = None
     off_fn: Callable[..., Awaitable[None]]
     on_fn: Callable[..., Awaitable[None]]

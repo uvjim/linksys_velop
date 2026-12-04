@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.components.event import DOMAIN as ENTITY_DOMAIN
@@ -39,6 +39,8 @@ class LinksysVelopEventEntityDescription(
     LinksysVelopEntityDescription, EventEntityDescription
 ):
     """Describes Velop event entity."""
+
+    name: str = field()
 
 
 def _build_event_properties(

@@ -56,6 +56,7 @@ class LinksysVelopEntityContext:
 class LinksysVelopEntityDescription(EntityDescription):
     """Describes Velop switch entity."""
 
+    name: str = field()
     target_type: EntityType
 
 

@@ -3,7 +3,7 @@
 # region #-- imports --#
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, override
 
@@ -14,7 +14,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.translation import async_translate_state
-from homeassistant.helpers.typing import UndefinedType
 from pyvelop.mesh import MeshSnapshot, ScheduledRebootInterval
 from pyvelop.mesh_entity import EMPTY_NAME, AdapterInfo, DeviceEntity, UiType
 
@@ -51,6 +50,7 @@ class LinksysVelopSelectEntityDescription(
 ):
     """Describes Velop select entity."""
 
+    name: str = field()
     options_fn: Callable[[MeshSnapshot], Iterable[str]] | None = None
     pic_fn: (
         Callable[
@@ -465,7 +465,7 @@ def _remove_stale_entities(
     entities_to_remove: set[str] = set()
 
     # region #-- add mesh entities if they no longer exist --#
-    mesh_entities: tuple[str | UndefinedType | None, ...] = tuple(
+    mesh_entities: tuple[str, ...] = tuple(
         attr if len(entities) == 1 else entity.name
         for attr, entities in ENTITIES.items()
         if not hasattr(mesh_data, attr)

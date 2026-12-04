@@ -3,7 +3,7 @@
 # region #-- imports --#
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, cast, override
 
@@ -48,6 +48,7 @@ class LinksysVelopBinarySensorEntityDescription(
 ):
     """Describes Velop binary sensor entity."""
 
+    name: str = field()
     esa_fn: Callable[..., dict[str, Any] | None] | None = None
     value_fn: Callable[..., bool | None] | None = None
 
