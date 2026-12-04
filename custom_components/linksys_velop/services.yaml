@@ -174,6 +174,24 @@ device_internet_rules:
           options: *pc_time_options
           translation_key: pc_times
 
+reboot_mesh:
+  fields:
+    mesh:
+      name: Mesh
+      description: The Mesh that the action should be executed on
+      required: true
+      selector:
+        config_entry:
+          integration: linksys_velop
+    acknowledge:
+      name: "Acknowledge"
+      description:
+        Rebooting the mesh will force a reboot on all secondary nodes.
+        If you are sure you want to do this, enable this setting and turn it on.
+      required: false
+      selector:
+        boolean:
+
 reboot_node:
   fields:
     mesh:

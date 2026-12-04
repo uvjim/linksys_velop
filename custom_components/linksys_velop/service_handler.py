@@ -65,6 +65,14 @@ SERVICES: dict[str, Any] = {
             }
         )
     },
+    "reboot_mesh": {
+        "schema": vol.Schema(
+            {
+                vol.Required("mesh"): str,
+                vol.Optional("acknowledge"): bool,
+            }
+        )
+    },
     "reboot_node": {
         "schema": vol.Schema(
             {
@@ -317,6 +325,58 @@ class LinksysVelopServiceHandler:
         await device[0].async_set_parental_control_rules(rules_to_apply)
 
         _LOGGER.debug("exited")
+
+    async def reboot_mesh(
+        self, config_entry: LinksysVelopConfigEntry, **kwargs
+    ) -> None:
+        """Instruct the whole mesh to reboot.
+
+        This service is really only offered for those that do not want to allow a button
+        to be available in the frontend.
+        """
+
+        if not kwargs.get("acknowledge", False):
+            raise MeshInvalidInput(
+                "You must acknowledge the warning to issue the reboot."
+            ) from None
+
+        mesh_data = config_entry.runtime_data.coordinator.data.mesh
+        if mesh_data is None:
+            return
+
+        node_primary: NodeEntity | None = next(
+            (node for node in mesh_data.nodes if node.type == NodeType.PRIMARY),
+            None,
+        )
+
+        if node_primary is None:
+            raise MeshInvalidInput("Unable to find the primary node.") from None
+
+        # region #-- flag reboot and send event --#
+        config_entry.runtime_data.blocking_tasks.add(BlockingTasks.REBOOT)
+        if EventSubTypes.MESH_REBOOTING.value in config_entry.options.get(
+            CONF_EVENTS_OPTIONS, DEF_EVENTS_OPTIONS
+        ):
+            async_dispatcher_send(
+                self._hass,
+                f"{DOMAIN}_{EventSubTypes.MESH_REBOOTING.value}",
+            )
+        # endregion
+
+        await node_primary.async_reboot(
+            force=kwargs.get("acknowledge", False), wait=True
+        )
+
+        # region #-- flag reboot complete and send event --#
+        config_entry.runtime_data.blocking_tasks.remove(BlockingTasks.REBOOT)
+        if EventSubTypes.MESH_REBOOTED.value in config_entry.options.get(
+            CONF_EVENTS_OPTIONS, DEF_EVENTS_OPTIONS
+        ):
+            async_dispatcher_send(
+                self._hass,
+                f"{DOMAIN}_{EventSubTypes.MESH_REBOOTED.value}",
+            )
+        # endregion
 
     async def reboot_node(
         self, config_entry: LinksysVelopConfigEntry, **kwargs
