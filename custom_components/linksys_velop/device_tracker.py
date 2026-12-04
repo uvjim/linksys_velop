@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import override
 
@@ -46,6 +46,8 @@ class LinksysVelopDeviceTrackerEntityDescription(
     LinksysVelopEntityDescription, ScannerEntityDescription
 ):
     """Describes Velop device tracker entity."""
+
+    name: str = field()
 
 
 async def async_setup_entry(

@@ -3,7 +3,7 @@
 # region #-- imports --#
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, cast, override
 
@@ -41,6 +41,7 @@ class LinksysVelopUpdateEntityDescription(
 ):
     """Describes Velop update entity."""
 
+    name: str = field()
     pic_fn: Callable[..., str | None] | None = None
 
 

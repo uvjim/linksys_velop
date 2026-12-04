@@ -3,7 +3,7 @@
 # region #-- imports --#
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import override
 
@@ -41,6 +41,8 @@ class LinksysVelopTextEntityDescription(
     LinksysVelopEntityDescription, TextEntityDescription
 ):
     """Describes Velop text entity."""
+
+    name: str = field()
 
 
 ENTITIES: Mapping[str, tuple[LinksysVelopTextEntityDescription, ...]] = (

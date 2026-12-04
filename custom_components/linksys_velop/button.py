@@ -4,7 +4,7 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, override
 
@@ -58,6 +58,7 @@ class LinksysVelopButtonEntityDescription(
 ):
     """Describes Velop button entity."""
 
+    name: str = field()
     press_fn: Callable[
         [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType],
         Awaitable[None],
