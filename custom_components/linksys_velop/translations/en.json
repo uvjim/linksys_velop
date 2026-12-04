@@ -715,6 +715,20 @@
                 }
             }
         },
+        "reboot_mesh": {
+            "description": "Instruct the entire mesh to reboot",
+            "name": "Reboot Mesh",
+            "fields": {
+                "acknowledge": {
+                    "description": "...that rebooting the mesh will force a reboot on all secondary nodes.\nIf you are sure you want to do this, enable this setting and turn it on.",
+                    "name": "I acknowledge..."
+                },
+                "mesh": {
+                    "description": "The Mesh that the action should be executed on",
+                    "name": "Mesh"
+                }
+            }
+        },
         "reboot_node": {
             "description": "Instruct the mesh to reboot a node",
             "name": "Reboot Node",
