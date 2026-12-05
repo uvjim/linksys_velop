@@ -140,6 +140,10 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
         if not isinstance(device, DeviceEntity):
             return
 
+        if self._is_connected is None:
+            self._is_connected = device.status.value
+            return
+
         if device.status.value != self._is_connected:
             if device.status.value:
                 _LOGGER.debug("%s: back online", self.name)
