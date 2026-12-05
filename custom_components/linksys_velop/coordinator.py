@@ -37,7 +37,7 @@ from pyvelop.exceptions import (
     MeshTimeoutError,
 )
 from pyvelop.mesh import Mesh, MeshSnapshot, SpeedtestResult
-from pyvelop.mesh_entity import DeviceEntity, NodeEntity, NodeType
+from pyvelop.mesh_entity import AdapterInfo, DeviceEntity, NodeEntity, NodeType
 
 from .const import (
     CONF_API_REQUEST_TIMEOUT,
@@ -59,7 +59,7 @@ from .exceptions import (
     CoordinatorTimeout,
     GeneralException,
 )
-from .helpers import generate_unique_id, get_mesh_parent_node, get_registry_device
+from .helpers import generate_unique_id, get_registry_device
 from .logger import Logger
 
 # endregion
@@ -482,7 +482,7 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
 
             # via device (parent)
             if curr_node.type.value == NodeType.SECONDARY:
-                parent = get_mesh_parent_node(curr_node, mesh_data)
+                parent = get_parent_node_for_node(curr_node, mesh_data)
                 if parent and parent.serial.value:
                     parent_dr = get_registry_device(
                         self.hass, parent.serial.value, self.config_entry.entry_id
@@ -721,6 +721,46 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
         # restore cached values
         for t, value in cache.items():
             self._timers[t]["last_success"] = value
+
+
+def get_parent_node_for_node(
+    node: NodeEntity, mesh: MeshSnapshot
+) -> NodeEntity | None:
+    """Find the parent node for a mesh node.
+
+    The parent is first looked up using the node's primary adapter and parent
+    ID. If that does not find it, the search falls back to the parent name.
+
+    :param node: The mesh node whose parent should be found.
+    :param mesh: The mesh snapshot containing the available nodes.
+    :return: The parent node, or None if no matching parent is found.
+    """
+    parent_node: NodeEntity | None = None
+    adapter_main: AdapterInfo | None = next(
+        (adapter for adapter in node.adapter_info if adapter.primary),
+        None,
+    )
+
+    if adapter_main is not None:
+        parent_node = next(
+            (
+                candidate
+                for candidate in mesh.nodes
+                if candidate.unique_id == adapter_main.parent_id
+            ),
+            None,
+        )
+    if parent_node is not None:
+        return parent_node
+
+    return next(
+        (
+            candidate
+            for candidate in mesh.nodes
+            if candidate.name == node.parent_name
+        ),
+        None,
+    )
 
 
 def get_mesh_device_for_config_entry(
