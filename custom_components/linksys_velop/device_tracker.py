@@ -24,6 +24,7 @@ from .const import (
 )
 from .coordinator import (
     LinksysVelopConfigEntry,
+    LinksysVelopDataUpdateCoordinatorMultiUse,
     get_mesh_device_for_config_entry,
 )
 from .entities import (
@@ -130,8 +131,21 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
 ):
     """Representation of a device tracker."""
 
-    _is_connected: bool | None = None
-    _offline_first_seen: int | None = None
+    def __init__(
+        self,
+        *,
+        coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+        description: LinksysVelopDeviceTrackerEntityDescription,
+        entity_context: LinksysVelopEntityContext,
+    ) -> None:
+        """Initialise the device tracker entity."""
+        super().__init__(
+            coordinator=coordinator,
+            description=description,
+            entity_context=entity_context,
+        )
+        self._is_connected: bool | None = None
+        self._offline_first_seen: int | None = None
 
     def _process_device_update(self) -> None:
         """Establish device state or attribute changes."""
@@ -140,46 +154,50 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
         if not isinstance(device, DeviceEntity):
             return
 
+        is_connected = device.status.value
+
+        # use the first reading as the starting state; don't delay it.
         if self._is_connected is None:
-            self._is_connected = device.status.value
+            self._is_connected = is_connected
             return
 
-        if device.status.value != self._is_connected:
-            if device.status.value:
+        if is_connected:
+            if not self._is_connected:
                 _LOGGER.debug("%s: back online", self.name)
-                self._is_connected = True
-                self._offline_first_seen = None
-            else:
-                if device.results_time is not None:
-                    if self._offline_first_seen is None:
-                        # TODO: change this when pyvelop returns the results_time as int
-                        self._offline_first_seen = int(device.results_time)
-                        _LOGGER.debug(
-                            "%s: waiting for consider_home period %s",
-                            self.name,
-                            self.coordinator.config_entry.options.get(
-                                CONF_CONSIDER_HOME, DEF_CONSIDER_HOME
-                            ),
-                        )
-                    else:
-                        if int(
-                            device.results_time
-                        ) - self._offline_first_seen >= self.coordinator.config_entry.options.get(
-                            CONF_CONSIDER_HOME, DEF_CONSIDER_HOME
-                        ):
-                            _LOGGER.debug(
-                                "%s: consider_home period expired",
-                                self.name,
-                            )
-                            self._is_connected = False
-                            self._offline_first_seen = None
-        else:
-            if self._offline_first_seen is not None:
+            elif self._offline_first_seen is not None:
                 _LOGGER.debug(
                     "%s: back online in consider_home period",
                     self.name,
                 )
-                self._offline_first_seen = None
+
+            # an online reading cancels any pending offline wait.
+            self._is_connected = True
+            self._offline_first_seen = None
+            return
+
+        # if already marked offline, there is no grace period left to process.
+        if not self._is_connected or device.results_time is None:
+            return
+
+        results_time = int(device.results_time)
+        if self._offline_first_seen is None:
+            # remember the first offline poll so later polls can measure the wait.
+            self._offline_first_seen = results_time
+            _LOGGER.debug(
+                "%s: waiting for consider_home period %s",
+                self.name,
+                self.coordinator.config_entry.options.get(
+                    CONF_CONSIDER_HOME, DEF_CONSIDER_HOME
+                ),
+            )
+
+        consider_home = self.coordinator.config_entry.options.get(
+            CONF_CONSIDER_HOME, DEF_CONSIDER_HOME
+        )
+        if results_time - self._offline_first_seen >= consider_home:
+            _LOGGER.debug("%s: consider_home period expired", self.name)
+            self._is_connected = False
+            self._offline_first_seen = None
 
     @property
     @override
