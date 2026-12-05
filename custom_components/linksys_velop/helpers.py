@@ -13,8 +13,6 @@ from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
 from homeassistant.helpers.entity_registry import EntityRegistry, RegistryEntry
 from homeassistant.loader import Integration, async_get_integration
 from homeassistant.util import slugify
-from pyvelop.mesh import MeshSnapshot
-from pyvelop.mesh_entity import AdapterInfo, NodeEntity
 
 from .const import DOMAIN
 from .logger import Logger
@@ -45,37 +43,6 @@ def generate_unique_id(
     suffix_slug = slugify(str(suffix), separator=separator)
 
     return f"{prefix_slug}{separator}{suffix_slug}"
-
-
-def get_mesh_parent_node(node: NodeEntity, mesh: MeshSnapshot) -> NodeEntity | None:
-    """Retrieve the parent node from the mesh."""
-
-    parent_node: NodeEntity | None = None
-
-    # region #-- get the primary adapater for the node --#
-    adapter_main: AdapterInfo | None = next(
-        (adi for adi in node.adapter_info if adi.primary),
-        None,
-    )
-    # endregion
-
-    # region #-- get the parent based on ID --#
-    if adapter_main:
-        parent_node = next(
-            (n for n in mesh.nodes if n.unique_id == adapter_main.parent_id),
-            None,
-        )
-    # endregion
-
-    # region #-- if we don't have the parent yet lookup based on name --#
-    if parent_node is None:
-        parent_node = next(
-            (n for n in mesh.nodes if n.name == node.parent_name),
-            None,
-        )
-    # endregion
-
-    return parent_node
 
 
 def get_registry_device(
