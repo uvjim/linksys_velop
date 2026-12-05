@@ -186,7 +186,7 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
         if not isinstance(device, DeviceEntity):
             return
 
-        adapter_info: list[AdapterInfo] = device.adapter_info.value
+        adapter_info: tuple[AdapterInfo, ...] = device.adapter_info.value
         if adapter_info:
             adi: AdapterInfo | None = next(iter(adapter_info), None)
             if adi is not None:
@@ -211,7 +211,7 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
         if not isinstance(device, DeviceEntity):
             return
 
-        adapter_info: list[AdapterInfo] = device.adapter_info.value
+        adapter_info: tuple[AdapterInfo, ...] = device.adapter_info.value
         if adapter_info:
             adi: AdapterInfo | None = next(iter(adapter_info), None)
             if adi is not None:
