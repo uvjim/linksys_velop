@@ -73,15 +73,6 @@ SERVICES: dict[str, Any] = {
             }
         )
     },
-    "reboot_node": {
-        "schema": vol.Schema(
-            {
-                vol.Required("mesh"): str,
-                vol.Required("node_name"): str,
-                vol.Optional("is_primary"): bool,
-            }
-        )
-    },
     "rename_device": {
         "schema": vol.Schema(
             {
@@ -377,71 +368,6 @@ class LinksysVelopServiceHandler:
                 f"{DOMAIN}_{EventSubTypes.MESH_REBOOTED.value}",
             )
         # endregion
-
-    async def reboot_node(
-        self, config_entry: LinksysVelopConfigEntry, **kwargs
-    ) -> None:
-        """Instruct the mesh to restart a node.
-
-        N.B. Rebooting the primary node will cause all nodes to reboot. To reboot the primary node you should also
-        turn the is_primary toggle on.
-        """
-        _LOGGER.debug("entered, kwargs: %s", kwargs)
-
-        mesh_data = config_entry.runtime_data.coordinator.data.mesh
-        if mesh_data is None:
-            return
-
-        node_selected: NodeEntity | None = next(
-            (
-                node
-                for node in mesh_data.nodes
-                if node.name == kwargs.get("node_name", "")
-            ),
-            None,
-        )
-        if node_selected is None:
-            raise MeshInvalidInput(
-                f"Unknown node: {kwargs.get('node_name', '')}"
-            ) from None
-
-        if node_selected.type == NodeType.SECONDARY:
-            _LOGGER.warning(
-                "The service %s.%s has been deprecated. %s",
-                DOMAIN,
-                "reboot_node",
-                "Use the button available on the node device.",
-            )
-
-        # region #-- flag the reboot --#
-        if kwargs.get("is_primary", False):
-            config_entry.runtime_data.blocking_tasks.add(BlockingTasks.REBOOT)
-            if EventSubTypes.MESH_REBOOTING.value in config_entry.options.get(
-                CONF_EVENTS_OPTIONS, DEF_EVENTS_OPTIONS
-            ):
-                async_dispatcher_send(
-                    self._hass,
-                    f"{DOMAIN}_{EventSubTypes.MESH_REBOOTING.value}",
-                )
-        # endregion
-
-        await node_selected.async_reboot(
-            force=kwargs.get("is_primary", False), wait=True
-        )
-
-        # region #-- flag reboot complete and send event --#
-        if kwargs.get("is_primary", False):
-            config_entry.runtime_data.blocking_tasks.remove(BlockingTasks.REBOOT)
-            if EventSubTypes.MESH_REBOOTED.value in config_entry.options.get(
-                CONF_EVENTS_OPTIONS, DEF_EVENTS_OPTIONS
-            ):
-                async_dispatcher_send(
-                    self._hass,
-                    f"{DOMAIN}_{EventSubTypes.MESH_REBOOTED.value}",
-                )
-        # endregion
-
-        _LOGGER.debug("exited")
 
     async def rename_device(
         self, config_entry: LinksysVelopConfigEntry, **kwargs
