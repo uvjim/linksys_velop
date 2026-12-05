@@ -3,12 +3,11 @@
 # region #-- imports --#
 import copy
 import logging
-from typing import cast
+from typing import Any, cast
 
 import voluptuous as vol
 from awesomeversion import AwesomeVersion
-from homeassistant import data_entry_flow
-from homeassistant.components.repairs import RepairsFlow
+from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, State
 from homeassistant.core import __version__ as HA_VERSION
@@ -50,34 +49,39 @@ class IssueMissingDeviceTrackerRepairFlow(RepairsFlow):
 
     async def async_step_init(
         self, _: dict[str, str] | None = None
-    ) -> data_entry_flow.FlowResult:
+    ) -> RepairsFlowResult:
         """Handle the first step of a fix flow."""
         return await self.async_step_confirm_removal()
 
     async def async_step_confirm_removal(
         self, user_input: dict[str, str] | None = None
-    ) -> data_entry_flow.FlowResult:
+    ) -> RepairsFlowResult:
         """Handle the confirm step of a fix flow."""
         if user_input is not None:
+            repair_data = self.data or {}
+            device_id = str(repair_data.get("device_id", ""))
+            config_entry_id = str(repair_data.get("config_entry", ""))
+            velop_id = str(repair_data.get("velop_id", ""))
             entity_registry: er.EntityRegistry = er.async_get(self.hass)
             tracker_entity: er.RegistryEntry | None = entity_registry.async_get(
-                str(cast(dict, self.data).get("device_id"))
+                device_id
             )
             if tracker_entity is not None:
                 # region # -- cleanup the config entry --#
                 config_entry: ConfigEntry | None = (
                     self.hass.config_entries.async_get_entry(
-                        str(cast(dict, self.data).get("config_entry", ""))
+                        config_entry_id
                     )
                 )
                 if config_entry is not None:
                     new_options = copy.deepcopy(dict(config_entry.options))
-                    if cast(dict, self.data).get("device_id") in new_options.get(
-                        CONF_DEVICE_TRACKERS, []
-                    ):
-                        new_options.get(CONF_DEVICE_TRACKERS, {}).remove(
-                            cast(dict, self.data).get("velop_id")
-                        )
+                    tracked_devices = new_options.get(CONF_DEVICE_TRACKERS, [])
+                    if isinstance(tracked_devices, list) and velop_id in tracked_devices:
+                        new_options[CONF_DEVICE_TRACKERS] = [
+                            tracked_id
+                            for tracked_id in tracked_devices
+                            if tracked_id != velop_id
+                        ]
                         self.hass.config_entries.async_update_entry(
                             config_entry,
                             options=new_options,
@@ -128,9 +132,9 @@ class IssueMissingDeviceTrackerRepairFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="confirm_removal",
-            data_schema=vol.Schema({}),
+            data_schema=cast(Any, vol.Schema({})),
             description_placeholders={
-                "device_name": str(cast(dict, self.data).get("device_name", ""))
+                "device_name": str((self.data or {}).get("device_name", ""))
             },
         )
 
@@ -140,34 +144,37 @@ class IssueMissingUIDeviceRepairFlow(RepairsFlow):
 
     async def async_step_init(
         self, _: dict[str, str] | None = None
-    ) -> data_entry_flow.FlowResult:
+    ) -> RepairsFlowResult:
         """Handle the first step of a fix flow."""
         return await self.async_step_confirm_removal()
 
     async def async_step_confirm_removal(
         self, user_input: dict[str, str] | None = None
-    ) -> data_entry_flow.FlowResult:
+    ) -> RepairsFlowResult:
         """Handle the confirm step of a fix flow."""
         if user_input is not None:
+            repair_data = self.data or {}
+            velop_id = str(repair_data.get("velop_id", ""))
+            config_entry_id = str(repair_data.get("config_entry", ""))
+
             # -- remove from the registry --#
             remove_velop_device_from_registry(
                 self.hass,
-                str(cast(dict, self.data).get("velop_id")),
-                str(cast(dict, self.data).get("config_entry", "")),
+                velop_id,
+                config_entry_id,
             )
 
             # region # -- cleanup the config entry --#
             config_entry: ConfigEntry | None = self.hass.config_entries.async_get_entry(
-                str(cast(dict, self.data).get("config_entry", ""))
+                config_entry_id
             )
             if config_entry is not None:
                 new_options = copy.deepcopy(dict(config_entry.options))
-                if cast(dict, self.data).get("velop_id") in new_options.get(
-                    CONF_UI_DEVICES, []
-                ):
-                    new_options.get(CONF_UI_DEVICES, {}).remove(
-                        cast(dict, self.data).get("velop_id")
-                    )
+                ui_devices = new_options.get(CONF_UI_DEVICES, [])
+                if isinstance(ui_devices, list) and velop_id in ui_devices:
+                    new_options[CONF_UI_DEVICES] = [
+                        ui_id for ui_id in ui_devices if ui_id != velop_id
+                    ]
                     self.hass.config_entries.async_update_entry(
                         config_entry,
                         options=new_options,
@@ -178,8 +185,8 @@ class IssueMissingUIDeviceRepairFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="confirm_removal",
-            data_schema=vol.Schema({}),
+            data_schema=cast(Any, vol.Schema({})),
             description_placeholders={
-                "device_name": cast(dict, self.data).get("device_name", "")
+                "device_name": str((self.data or {}).get("device_name", ""))
             },
         )
