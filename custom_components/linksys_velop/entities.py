@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, is_dataclass
 from enum import StrEnum, auto
 from typing import Any, override
 
@@ -151,15 +151,23 @@ class LinksysVelopMultiUseEntity(
             )
 
             if target.type == NodeType.PRIMARY:
-                info["configuration_url"] = (
-                    f"http://{self.coordinator.api.connected_node}"
-                )
+                config_url = f"http://{self.coordinator.api.connected_node}"
+                # TODO: remove the is_dataclass check when bumping min HASS to 2026.11.x
+                if is_dataclass(info):
+                    info.configuration_url = config_url
+                else:
+                    info["configuration_url"] = config_url
             elif target.type == NodeType.SECONDARY and target.adapter_info:
                 adapter_main = next(
                     (adi for adi in target.adapter_info if adi.primary), None
                 )
                 if adapter_main and adapter_main.ip:
-                    info["configuration_url"] = f"http://{adapter_main.ip}/ca"
+                    config_url = f"http://{adapter_main.ip}/ca"
+                    # TODO: remove the is_dataclass check when bumping min HASS to 2026.11.x
+                    if is_dataclass(info):
+                        info.configuration_url = config_url
+                    else:
+                        info["configuration_url"] = config_url
 
             return info
 
