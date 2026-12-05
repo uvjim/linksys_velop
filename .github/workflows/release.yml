@@ -75,11 +75,34 @@ jobs:
           jq --arg version "$VERSION" '.version = $version' "$manifest" > manifest.tmp
           mv manifest.tmp "$manifest"
 
-      - name: Preview release manifest change
+      - name: Sync HACS minimum Home Assistant version
         env:
           PACKAGE_NAME: ${{ steps.package.outputs.name }}
         run: |
-          git diff -- "custom_components/${PACKAGE_NAME}/manifest.json"
+          set -euo pipefail
+
+          const_file="custom_components/${PACKAGE_NAME}/const.py"
+          min_ha_version="$(sed -nE 's/^MIN_HA_VERSION: str = "([^"]+)".*/\1/p' "$const_file")"
+
+          if [[ -z "$min_ha_version" ]]; then
+            echo "Could not read MIN_HA_VERSION from $const_file."
+            exit 1
+          fi
+
+          hacs_version="$(jq -r '.homeassistant // empty' hacs.json)"
+          if [[ "$hacs_version" != "$min_ha_version" ]]; then
+            echo "Updating hacs.json homeassistant from '$hacs_version' to '$min_ha_version'."
+            jq --arg version "$min_ha_version" '.homeassistant = $version' hacs.json > hacs.tmp
+            mv hacs.tmp hacs.json
+          else
+            echo "hacs.json homeassistant already matches MIN_HA_VERSION ($min_ha_version)."
+          fi
+
+      - name: Preview release changes
+        env:
+          PACKAGE_NAME: ${{ steps.package.outputs.name }}
+        run: |
+          git diff -- "custom_components/${PACKAGE_NAME}/manifest.json" hacs.json
 
       - name: Commit release version and create tag
         if: ${{ !inputs.dry_run }}
@@ -92,6 +115,7 @@ jobs:
 
           TAG="$VERSION"
           MANIFEST="custom_components/${PACKAGE_NAME}/manifest.json"
+          HACS_FILE="hacs.json"
 
           if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
             echo "Tag $TAG already exists; refusing to overwrite it."
@@ -102,6 +126,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add "$MANIFEST"
+          if ! git diff --quiet -- "$HACS_FILE"; then
+            git add "$HACS_FILE"
+          fi
 
           if ! git diff --cached --quiet; then
             git commit -m "Release $VERSION"
