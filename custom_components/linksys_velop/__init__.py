@@ -46,7 +46,7 @@ from .helpers import (
     remove_velop_entity_from_registry,
 )
 from .logger import Logger
-from .service_handler import LinksysVelopServiceHandler
+from .service_handler import register_services, unregister_services
 
 # endregion
 
@@ -300,7 +300,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     # region #-- service definition --#
     _LOGGER.debug("registering services")
-    LinksysVelopServiceHandler(hass).register_services()
+    register_services(hass)
     # endregion
 
     return True
@@ -318,7 +318,7 @@ async def async_setup_entry(
 
     # ensure services are registered
     if not hass.services.async_services_for_domain(DOMAIN):
-        LinksysVelopServiceHandler(hass).register_services()
+        register_services(hass)
 
     _LOGGER.debug(
         "using integration version: %s", await async_get_integration_version(hass)
@@ -359,7 +359,7 @@ async def async_unload_entry(
     # remove services but only if there are no other instances
     if not hass.config_entries.async_loaded_entries(DOMAIN):
         _LOGGER.debug("unregistering services")
-        LinksysVelopServiceHandler(hass).unregister_services()
+        unregister_services(hass)
 
     # clean up the platforms
     _LOGGER.debug("cleaning up platforms: %s", _PLATFORMS)
