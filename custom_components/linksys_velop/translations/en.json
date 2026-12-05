@@ -729,24 +729,6 @@
                 }
             }
         },
-        "reboot_node": {
-            "description": "Instruct the mesh to reboot a node",
-            "name": "Reboot Node",
-            "fields": {
-                "is_primary": {
-                    "description": "Rebooting the primary node will force a reboot on all secondary nodes. If you are sure you want to do this, enable this setting and turn it on.",
-                    "name": "Is Primary"
-                },
-                "mesh": {
-                    "description": "The Mesh that the action should be executed on",
-                    "name": "Mesh"
-                },
-                "node_name": {
-                    "description": "The name of the node to reboot",
-                    "name": "Name"
-                }
-            }
-        },
         "rename_device": {
             "description": "Rename a device on the Mesh",
             "name": "Rename Device",
