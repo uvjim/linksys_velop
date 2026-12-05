@@ -148,6 +148,7 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
             if device.status.value:
                 _LOGGER.debug("%s: back online", self.name)
                 self._is_connected = True
+                self._offline_first_seen = None
             else:
                 if device.results_time is not None:
                     if self._offline_first_seen is None:
