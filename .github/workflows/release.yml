@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          DEV_VERSION="${VERSION}-dev"
+          DEV_VERSION="${VERSION}.dev0"
 
           MANIFEST="custom_components/${PACKAGE_NAME}/manifest.json"
 
