@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL, Platform
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -46,11 +47,12 @@ from .helpers import (
     remove_velop_entity_from_registry,
 )
 from .logger import Logger
-from .service_handler import register_services, unregister_services
+from .services import async_setup_services
 
 # endregion
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _PLATFORMS: tuple[Platform, ...] = (
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
@@ -289,6 +291,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     :returns: `True` when successful, `False` otherwise.
     """
 
+    # version check
     if AwesomeVersion(HA_VERSION) < AwesomeVersion(MIN_HA_VERSION):
         msg = (
             "This integration requires at least Home Assistant version "
@@ -298,10 +301,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         _LOGGER.critical(msg)
         return False
 
-    # region #-- service definition --#
-    _LOGGER.debug("registering services")
-    register_services(hass)
-    # endregion
+    # service definition
+    async_setup_services(hass)
 
     return True
 
@@ -315,10 +316,6 @@ async def async_setup_entry(
     :param config_entry: The config entry for this specific instance of the integration.
     :returns: True if setup was successful, False otherwise.
     """
-
-    # ensure services are registered
-    if not hass.services.async_services_for_domain(DOMAIN):
-        register_services(hass)
 
     _LOGGER.debug(
         "using integration version: %s", await async_get_integration_version(hass)
@@ -355,11 +352,6 @@ async def async_unload_entry(
     :param config_entry: The config entry for this specific instance of the integration.
     :returns: True if setup was successful, False otherwise.
     """
-
-    # remove services but only if there are no other instances
-    if not hass.config_entries.async_loaded_entries(DOMAIN):
-        _LOGGER.debug("unregistering services")
-        unregister_services(hass)
 
     # clean up the platforms
     _LOGGER.debug("cleaning up platforms: %s", _PLATFORMS)
