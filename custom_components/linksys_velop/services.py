@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import voluptuous as vol
+from homeassistant.const import ATTR_CONFIG_ENTRY_ID
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import service
@@ -294,7 +295,7 @@ SERVICES: dict[str, ServiceDetails] = {
     "delete_device": ServiceDetails(
         schema=vol.Schema(
             {
-                vol.Required("mesh"): str,
+                vol.Required(ATTR_CONFIG_ENTRY_ID): str,
                 vol.Required("device"): str,
             }
         ),
@@ -304,7 +305,7 @@ SERVICES: dict[str, ServiceDetails] = {
     "device_internet_access": ServiceDetails(
         schema=vol.Schema(
             {
-                vol.Required("mesh"): str,
+                vol.Required(ATTR_CONFIG_ENTRY_ID): str,
                 vol.Required("device"): str,
                 vol.Required("pause"): bool,
             }
@@ -315,7 +316,7 @@ SERVICES: dict[str, ServiceDetails] = {
     "device_internet_rules": ServiceDetails(
         schema=vol.Schema(
             {
-                vol.Required("mesh"): str,
+                vol.Required(ATTR_CONFIG_ENTRY_ID): str,
                 vol.Required("device"): str,
                 vol.Optional("sunday"): [str],
                 vol.Optional("monday"): [str],
@@ -332,7 +333,7 @@ SERVICES: dict[str, ServiceDetails] = {
     "reboot_mesh": ServiceDetails(
         schema=vol.Schema(
             {
-                vol.Required("mesh"): str,
+                vol.Required(ATTR_CONFIG_ENTRY_ID): str,
                 vol.Optional("acknowledge"): bool,
             }
         ),
@@ -342,7 +343,7 @@ SERVICES: dict[str, ServiceDetails] = {
     "rename_device": ServiceDetails(
         schema=vol.Schema(
             {
-                vol.Required("mesh"): str,
+                vol.Required(ATTR_CONFIG_ENTRY_ID): str,
                 vol.Required("device"): str,
                 vol.Required("new_name"): str,
             }
@@ -374,17 +375,11 @@ async def _async_service_call(hass: HomeAssistant, call: ServiceCall) -> None:
         )
 
     args = call.data.copy()
-    config_entry_id: str = args.pop("mesh")
-    config_entry: LinksysVelopConfigEntry | None
-    if (config_entry := hass.config_entries.async_get_entry(config_entry_id)) is None:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="invalid_input",
-            translation_placeholders={
-                "action": call.service,
-                "original_msg": "Invalid Mesh specified",
-            },
-        ) from None
+    config_entry_id: str = args.pop(ATTR_CONFIG_ENTRY_ID)
+    config_entry = cast(
+        LinksysVelopConfigEntry,
+        service.async_get_config_entry(hass, DOMAIN, config_entry_id),
+    )
 
     _LOGGER.debug("entered, call: %s", call)
     _LOGGER.debug("using %s", config_entry.runtime_data.api)

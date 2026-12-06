@@ -3,7 +3,7 @@
 #services
 delete_device:
   fields:
-    mesh:
+    config_entry_id:
       required: true
       selector:
         config_entry:
@@ -15,7 +15,7 @@ delete_device:
 
 device_internet_access:
   fields:
-    mesh:
+    config_entry_id:
       required: true
       selector:
         config_entry:
@@ -31,7 +31,7 @@ device_internet_access:
 
 device_internet_rules:
   fields:
-    mesh:
+    config_entry_id:
       required: true
       selector:
         config_entry:
@@ -148,7 +148,7 @@ device_internet_rules:
 
 reboot_mesh:
   fields:
-    mesh:
+    config_entry_id:
       required: true
       selector:
         config_entry:
@@ -160,7 +160,7 @@ reboot_mesh:
 
 rename_device:
   fields:
-    mesh:
+    config_entry_id:
       required: true
       selector:
         config_entry:
