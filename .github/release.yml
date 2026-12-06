@@ -1,0 +1,23 @@
+changelog:
+  categories:
+    - title: 🎊 Features
+      labels:
+        - enhancement
+    - title: 🐛 Fixes
+      labels:
+        - bug
+    - title: 🪣 What's Changed
+      labels:
+        - '*'
+      exclude:
+        labels:
+          - bug
+          - dependencies
+          - documentation
+          - enhancement
+    - title: Documentation
+      labels:
+        - documentation
+    - title: ⚙️ Dependencies
+      labels:
+        - dependencies
