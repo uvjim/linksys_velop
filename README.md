@@ -20,7 +20,7 @@ Home Assistant integration for the Linksys Velop Wi-Fi system.
   * [Select](#select)
   * [Sensors](#sensors)
   * [Switches](#switches)
-* [Services](#services)
+* [Actions](#actions)
 * [Repairs](#repairs)
 * [Setup](#setup)
 * [Configurable Options](#configurable-options)
@@ -116,7 +116,7 @@ Restarting the Primary node will cause all nodes in the Mesh to reboot and
 I consider this to be quite a destructive action. There is no confirmation in
 the HASS UI when a button is pressed, so there is no time to warn anyone. If
 you'd like to reboot the Primary you node you must use the
-[service](#services) with the `is_primary` flag provided, or the `Mesh: Reboot
+[Reboot Mesh](#actions) with the `acknowledge` flag provided, or the `Mesh: Reboot
 the Whole Mesh` button.
 
 ### Device Trackers
@@ -217,24 +217,20 @@ Available events are: -
 | --- | --- | :---: | --- |
 | Node | Update | ✔️ | |
 
-## Services
+## Actions
 
-The following services are available. Each service is described in metadata
-so paramters are described in the Home Assistant Services page.
+| Name | Admin | Usage | Comments |
+| --- | :---: | --- | --- |
+| Control Internet Access for a Device | ✔️ | Allow/Block access to the Internet for a device | |
+| Delete Device | ✔️ | Delete a device from the Mesh device list | |
+| Reboot Mesh | ✔️ | Reboot the selected Mesh | |
+| Rename Device | ✖️ | Rename the given device in the Mesh device list | |
+| Set Device Parental Controls | ✔️ | Set the times a device is blocked from using the Internet | see [Parental Control Specifics](#parental-control-specifics) |
 
-* Control Internet Access for a Device - allow/block access to the Internet
-  for a device.
-* Delete Device - delete a device from the Mesh device list.
-* Reboot Mesh - reboot the selected Mesh.
-* Rename Device - rename the given device in the Mesh device list.
-* Set Device Parental Controls - set the times a device is blocked from using
-  the Internet.
-
-All services require that you select the Mesh instance the request should be
-directed to. Other requirements by the services should be self-explanatory.
-
-> __^__ these are deprecated services. A warning will be displayed in the HASS
-  log when they are used. They are subject to removal at any time.
+Admin actions require a Home Assistant administrator when called in a user’s
+context. These checks apply to the services only.  Calls without an associated
+user account, such as some automation runs, are not checked against a user’s
+administrator status.
 
 ### Parental Control Specifics
 

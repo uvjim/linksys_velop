@@ -13,6 +13,7 @@ from typing import Any, cast
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import service
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from pyvelop.exceptions import MeshInvalidInput
 from pyvelop.mesh import MeshSnapshot
@@ -44,6 +45,7 @@ class ServiceDetails:
     schema: vol.Schema
     action: ServiceAction
     deprecated_message: str | None = None
+    admin_service: bool = False
 
 
 def _get_device(mesh: MeshSnapshot, value: str) -> tuple[DeviceEntity, ...] | None:
@@ -297,6 +299,7 @@ SERVICES: dict[str, ServiceDetails] = {
             }
         ),
         action=delete_device,
+        admin_service=True,
     ),
     "device_internet_access": ServiceDetails(
         schema=vol.Schema(
@@ -307,6 +310,7 @@ SERVICES: dict[str, ServiceDetails] = {
             }
         ),
         action=device_internet_access,
+        admin_service=True,
     ),
     "device_internet_rules": ServiceDetails(
         schema=vol.Schema(
@@ -323,6 +327,7 @@ SERVICES: dict[str, ServiceDetails] = {
             }
         ),
         action=device_internet_rules,
+        admin_service=True,
     ),
     "reboot_mesh": ServiceDetails(
         schema=vol.Schema(
@@ -332,6 +337,7 @@ SERVICES: dict[str, ServiceDetails] = {
             }
         ),
         action=reboot_mesh,
+        admin_service=True,
     ),
     "rename_device": ServiceDetails(
         schema=vol.Schema(
@@ -422,11 +428,20 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     _LOGGER.debug("registering services")
     for service_name, service_details in SERVICES.items():
-        hass.services.async_register(
-            domain=DOMAIN,
-            service=service_name,
-            service_func=functools.partial(_async_service_call, hass),
-            # Home Assistant's service typing uses probatio, while this integration
-            # continues to build schemas with Voluptuous.
-            schema=cast(Any, service_details.schema),
-        )
+        service_func = functools.partial(_async_service_call, hass)
+        schema = cast(Any, service_details.schema)
+        if service_details.admin_service:
+            service.async_register_admin_service(
+                hass,
+                DOMAIN,
+                service_name,
+                service_func,
+                schema=schema,
+            )
+        else:
+            hass.services.async_register(
+                domain=DOMAIN,
+                service=service_name,
+                service_func=service_func,
+                schema=schema,
+            )
