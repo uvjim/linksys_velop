@@ -42,12 +42,18 @@ Home Assistant environment.
 
 ## Installation
 
-The integration can be installed using [HACS](https://hacs.xyz/).  The
-integrations is not available in the default repositories, so you will need to
-add the URL of this repository as a custom repository to HACS (see
-[Custom Repositories on HACS](https://hacs.xyz/docs/faq/custom_repositories)).
+> [!NOTE]  
+> In Home Assistant 2026.11.0 HACS became a built-in feature and is called Marketplace.
 
-Alternatively you can use the button below.
+The integrations is not available in the default repositories, so you will need
+to add the URL of this repository as a custom repository.
+
+For Home Assistant versions prior to 2026.11.0 see [Custom Repositories on HACS](https://hacs.xyz/docs/faq/custom_repositories).
+
+For Home Assistant versions after 2026.11.0 see [Custom Repositories](https://www.home-assistant.io/integrations/marketplace/#custom-repositories).
+
+Alternatively you can use the button below which should work in any Home
+Assistant version.
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=uvjim&repository=linksys_velop&category=Integration)
 
