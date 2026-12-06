@@ -17,7 +17,6 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import ssdp
 from homeassistant.components.device_tracker import CONF_CONSIDER_HOME
-from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, callback
@@ -103,6 +102,20 @@ class ErrorDetails:
         """
         return len(self.error) != 0
 
+    def consume(
+        self, defaults: Mapping[str, str] | None = None
+    ) -> tuple[dict[str, str] | None, dict[str, str]]:
+        """Return form errors and merged placeholders, then clear the stored error."""
+
+        placeholders = dict(defaults) if defaults is not None else {}
+        errors: dict[str, str] | None = None
+        if self.has_error():
+            errors = self.error.copy()
+            placeholders.update(self.placeholders)
+            self.clear()
+
+        return errors, placeholders
+
     def set_error(
         self,
         key: str,
@@ -121,9 +134,11 @@ class ErrorDetails:
         """
 
         fname: str = field_name if field_name is not None else "base"
-        self.error = {fname: key}
-        if msg_placeholders is not None:
-            self.placeholders = dict(msg_placeholders)
+        error = {fname: key}
+        placeholders = dict(msg_placeholders) if msg_placeholders is not None else {}
+
+        self.error = error
+        self.placeholders = placeholders
 
 
 class Steps(StrEnum):
@@ -514,13 +529,6 @@ def _is_mesh_by_host(hass: HomeAssistant, host: str) -> LinksysVelopConfigEntry 
     return None
 
 
-def _redact_for_display(data: Mapping[str, Any]) -> dict:
-    """Redact information for display purposes."""
-
-    to_redact: set[str] = {"password"}
-    return async_redact_data(data, to_redact)
-
-
 async def _async_get_devices(mesh: Mesh) -> dict[str, str]:
     """Get the devices from the mesh for display purposes.
 
@@ -593,17 +601,12 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._mesh is not None:
             devices = await _async_get_devices(self._mesh)
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {
             "flow_name": self.context.get(CONF_TITLE_PLACEHOLDERS, {}).get(
                 CONF_FLOW_NAME, DEF_FLOW_NAME
             )
         }
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders = self._error_details.placeholders.copy()
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.DEVICE_TRACKERS,
@@ -644,10 +647,9 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         :returns: The next config flow result.
         """
 
+        delay: float = 10.0
         if self.task_delay is None and self._error_details.has_error():
-            delay: float = float(
-                self._error_details.placeholders.pop("wait_for", "10.0")
-            )
+            delay = float(self._error_details.placeholders.pop("wait_for", delay))
             self.task_delay = self.hass.async_create_task(asyncio.sleep(delay))
 
         # task is still running - tell frontend to display progress
@@ -735,12 +737,9 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._error_details.set_error("login_error", CONF_PASSWORD)
         except MeshNodeNotPrimary:
             self._error_details.set_error("node_not_primary", CONF_NODE)
-        except Exception as exc:
-            _LOGGER.exception("Unexepected error when initialising the mesh")
-            self._error_details.set_error(
-                "general",
-                msg_placeholders={"exc_msg": str(exc), "exc_type": str(type(exc))},
-            )
+        except Exception:
+            _LOGGER.exception("Unexpected error when initialising the mesh")
+            self._error_details.set_error("unexpected_mesh_error")
         else:
             self._mesh = mesh
             self.task_init = None
@@ -783,13 +782,7 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._options.update(user_input)
             return await self.async_step_mesh_initialise()
 
-        errors: dict[str, str] | None = None
-        placeholders: dict[str, str] = {}
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume()
 
         return self.async_show_form(
             step_id=Steps.REAUTH_CONFIRM,
@@ -816,15 +809,28 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         # get the important info
         _host = discovery_info.ssdp_headers.get("_host", "")
-        _manufacturer = discovery_info.upnp.get("manufacturer", "")
-        _model = discovery_info.upnp.get("modelNumber", "")
         _model_description = discovery_info.upnp.get("modelDescription", "")
         _serial = discovery_info.upnp.get("serialNumber", "")
 
         # check for a valid Velop device
-        if "velop" not in _model_description.lower():
+        if (
+            not isinstance(_model_description, str)
+            or "velop" not in _model_description.lower()
+        ):
             _LOGGER.debug("not a Velop model")
             return self.async_abort(reason="not_velop")
+
+        # fail early for important properties
+        if not isinstance(_host, str) or not _host.strip():
+            _LOGGER.debug("Ignoring Velop SSDP discovery without a host")
+            return self.async_abort(reason="invalid_ssdp_data")
+
+        if not isinstance(_serial, str) or not _serial.strip():
+            _LOGGER.debug("Ignoring Velop SSDP discovery without a serial number")
+            return self.async_abort(reason="invalid_ssdp_data")
+
+        _host = _host.strip()
+        _serial = _serial.strip()
 
         # try and update the config entry if it exists and doesn't have a unique_id
         # This region assumes that the host is unique for the Mesh (it should be but isn't guaranteed)
@@ -881,17 +887,12 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(unique_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {
             "flow_name": self.context.get(CONF_TITLE_PLACEHOLDERS, {}).get(
                 CONF_FLOW_NAME, DEF_FLOW_NAME
             )
         }
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.TIMERS,
@@ -901,23 +902,28 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             last_step=False,
         )
 
+
     async def async_step_unignore(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Rediscover the devices if the config entry is being unignored."""
 
-        # get the original unique_id
-        if user_input is not None:
-            unique_id = user_input.get("unique_id")
-            await self.async_set_unique_id(unique_id)
+        if user_input is None:
+            return self.async_abort(reason="missing_unique_id")
 
-        # discover the necessary devices
+        unique_id = user_input.get("unique_id")
+        if not unique_id:
+            return self.async_abort(reason="missing_unique_id")
+
+        await self.async_set_unique_id(unique_id)
+
+        # Discover the necessary devices.
         devices: list[SsdpServiceInfo] = await ssdp.async_get_discovery_info_by_st(
             self.hass,
             ST_IGD,
         )
 
-        # try and find this device
+        # Try to find this device.
         device_info = [
             device
             for device in devices
@@ -951,9 +957,6 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await async_get_integration_version(self.hass),
             )
 
-        errors: dict[str, str] | None = None
-        placeholders: dict[str, str] = {}
-
         # form has been submitted
         if user_input is not None:
             flow_name = dict(user_input).pop(CONF_FLOW_NAME, DEF_FLOW_NAME)
@@ -962,10 +965,7 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_mesh_initialise()
 
         # form display
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume()
 
         return self.async_show_form(
             step_id=Steps.USER,
@@ -1008,13 +1008,8 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             mesh_api: Mesh = self.config_entry.runtime_data.api
             self._devices = await _async_get_devices(mesh_api)
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.DEVICE_TRACKERS,
@@ -1048,13 +1043,8 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
             return await self.async_step_logging()
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.ENTITY_OPTIONS,
@@ -1078,13 +1068,8 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             self._options.update(user_input)
             return await self.async_step_entity_options()
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.EVENTS,
@@ -1192,13 +1177,8 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             self._options.update(user_input)
             return await self.async_step_finalise()
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.LOGGING,
@@ -1223,13 +1203,8 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             self._options.update(user_input)
             return await self.async_step_device_trackers()
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.TIMERS,
@@ -1258,13 +1233,8 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             mesh_api: Mesh = self.config_entry.runtime_data.api
             self._devices = await _async_get_devices(mesh_api)
 
-        errors: dict[str, str] | None = None
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
-
-        if self._error_details.has_error():
-            errors = self._error_details.error.copy()
-            placeholders.update(self._error_details.placeholders.copy())
-            self._error_details.clear()
+        errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.UI_DEVICE,
