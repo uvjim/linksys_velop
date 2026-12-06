@@ -225,19 +225,14 @@ so paramters are described in the Home Assistant Services page.
 * Control Internet Access for a Device - allow/block access to the Internet
   for a device.
 * Delete Device - delete a device from the Mesh device list.
-* Reboot Node - reboot the given node.
+* Reboot Mesh - reboot the selected Mesh.
 * Rename Device - rename the given device in the Mesh device list.
 * Set Device Parental Controls - set the times a device is blocked from using
   the Internet.
 
-All services require that you select the Mesh instance that the request should be
+All services require that you select the Mesh instance the request should be
 directed to. Other requirements by the services should be self-explanatory.
 
-> __&ast;__ these are considered long-running tasks. When the binary sensors
-  spot these tasks are running an additional timer is set up that polls at
-  intervals to get updates and updates the relevant attributes for that
-  sensor.
->
 > __^__ these are deprecated services. A warning will be displayed in the HASS
   log when they are used. They are subject to removal at any time.
 
