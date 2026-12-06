@@ -77,7 +77,11 @@ def _get_unique_device(mesh: MeshSnapshot, value: str) -> DeviceEntity:
     """Find exactly one mesh device by its name or unique ID."""
     devices = _get_device(mesh, value)
     if not devices:
-        raise MeshInvalidInput(f"Unknown device: {value}") from None
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="device_not_found",
+            translation_placeholders={"device": value},
+        )
 
     if len(devices) == 1:
         return devices[0]
@@ -220,16 +224,20 @@ async def reboot_mesh(
     :param acknowledge: Whether the reboot warning has been acknowledged.
     """
     if not acknowledge:
-        raise MeshInvalidInput(
-            "You must acknowledge the warning to issue the reboot."
-        ) from None
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="reboot_acknowledgement_required",
+        )
 
     node_primary: NodeEntity | None = next(
         (node for node in mesh_data.nodes if node.type == NodeType.PRIMARY),
         None,
     )
     if node_primary is None:
-        raise HomeAssistantError("Unable to find the primary node.")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="primary_node_unavailable",
+        )
 
     config_entry.runtime_data.blocking_tasks.add(BlockingTasks.REBOOT)
     try:
@@ -376,7 +384,10 @@ async def _async_service_call(hass: HomeAssistant, call: ServiceCall) -> None:
     _LOGGER.debug("using %s", config_entry.runtime_data.api)
     mesh_data = config_entry.runtime_data.coordinator.data.mesh
     if mesh_data is None:
-        raise HomeAssistantError("Mesh data is not available for the selected mesh.")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="mesh_data_unavailable",
+        )
 
     try:
         await service_details.action(hass, config_entry, mesh_data, **args)
@@ -392,8 +403,11 @@ async def _async_service_call(hass: HomeAssistant, call: ServiceCall) -> None:
     except HomeAssistantError:
         raise
     except Exception as err:
+        _LOGGER.exception("Unexpected error executing %s.%s", DOMAIN, call.service)
         raise HomeAssistantError(
-            f"Failed to execute {DOMAIN}.{call.service}: {err}"
+            translation_domain=DOMAIN,
+            translation_key="service_failed",
+            translation_placeholders={"action": call.service},
         ) from err
 
     _LOGGER.debug("exited")

@@ -498,6 +498,9 @@
         "coordinator_timeout": {
             "message": "Timeout gathering data (current timeout: {current_timeout}s), consider increasing the timeout if this happens a lot."
         },
+        "device_not_found": {
+            "message": "No mesh device matched \"{device}\"."
+        },
         "failed_login": {
             "message": "Failed to login to the mesh."
         },
@@ -516,11 +519,23 @@
         "invalid_input": {
             "message": "The {action} action has failed. ({original_msg})"
         },
+        "mesh_data_unavailable": {
+            "message": "Mesh data is not available for the selected mesh. Try again after the next update."
+        },
         "node_not_primary": {
             "message": "The primary node in the Velop mesh should be specified."
         },
         "not_unique": {
             "message": "Cannot identify {device} uniquely, {num_found} matching devices found."
+        },
+        "primary_node_unavailable": {
+            "message": "Unable to find the primary node in the selected mesh."
+        },
+        "reboot_acknowledgement_required": {
+            "message": "Acknowledge the reboot warning to run this action."
+        },
+        "service_failed": {
+            "message": "The {action} action failed unexpectedly. Check the Home Assistant logs for details."
         }
     },
     "issues": {
