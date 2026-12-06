@@ -3,6 +3,7 @@
         "abort": {
             "abort_login": "Unable to complete the login process.",
             "already_configured": "Device already configured.",
+            "invalid_ssdp_data": "The Velop device broadcast incomplete discovery information. Check that the device is online, or add the mesh manually.",
             "not_found": "Device not found.",
             "not_velop": "Not a Velop device.",
             "reauth_successful": "Password updated.",
@@ -11,13 +12,13 @@
         "error": {
             "admin_account_locked": "The account is currently in a locked state. Please follow the instructions in the router web UI or app before continuing.",
             "connection_error": "Connection error. Please check the host provided.",
-            "general": "An error occurred. {exc_msg}",
             "login_error": "Unable to login. Please check the username and password.",
             "login_error_delay": "Unable to login. You have {attempts_remaining} attempts remaining.",
             "login_error_delayed": "Unable to login. Mesh authentication is still in a cool down period.",
             "login_error_no_retry": "Unable to login. The lower bound of retry attempts has been reached. Please attempt to login using official Linksys interfaces.",
             "node_not_primary": "The primary node in the Velop mesh should be specified.",
-            "node_timeout": "Timeout whilst contacting the node."
+            "node_timeout": "Timeout whilst contacting the node.",
+            "unexpected_mesh_error": "An unexpected error occurred while connecting to the mesh. Please check the Home Assistant logs and try again."
         },
         "progress": {
             "task_delay": "Unable to login. Mesh authentication is currently in a cooldown period. Waiting for {wait_for} seconds before allowing another attempt.",
