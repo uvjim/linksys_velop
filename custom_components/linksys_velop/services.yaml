@@ -4,15 +4,11 @@
 delete_device:
   fields:
     mesh:
-      name: Mesh
-      description: The Mesh that the action should be executed on
       required: true
       selector:
         config_entry:
           integration: linksys_velop
     device:
-      name: Device
-      description: The name or identifier of the device to rename
       required: true
       selector:
         text:
@@ -20,21 +16,15 @@ delete_device:
 device_internet_access:
   fields:
     mesh:
-      name: Mesh
-      description: The Mesh that the action should be executed on
       required: true
       selector:
         config_entry:
           integration: linksys_velop
     device:
-      name: Device
-      description: The name or identifier of the device to pause/resume
       required: true
       selector:
         text:
     pause:
-      name: Pause Access
-      description: Enable to pause Internet access for the device
       required: true
       selector:
         boolean:
@@ -42,21 +32,15 @@ device_internet_access:
 device_internet_rules:
   fields:
     mesh:
-      name: Mesh
-      description: The Mesh that the action should be executed on
       required: true
       selector:
         config_entry:
           integration: linksys_velop
     device:
-      name: Device
-      description: The name or identifier of the device to apply the schedule to
       required: true
       selector:
         text:
     sunday:
-      name: Sunday
-      description: Select times the device should be blocked
       required: false
       selector:
         select:
@@ -114,8 +98,6 @@ device_internet_rules:
             - 23:30-00:00
           translation_key: pc_times
     monday:
-      name: Monday
-      description: Select times the device should be blocked
       required: false
       selector:
         select:
@@ -124,8 +106,6 @@ device_internet_rules:
           options: *pc_time_options
           translation_key: pc_times
     tuesday:
-      name: Tuesday
-      description: Select times the device should be blocked
       required: false
       selector:
         select:
@@ -134,8 +114,6 @@ device_internet_rules:
           options: *pc_time_options
           translation_key: pc_times
     wednesday:
-      name: Wednesday
-      description: Select times the device should be blocked
       required: false
       selector:
         select:
@@ -144,8 +122,6 @@ device_internet_rules:
           options: *pc_time_options
           translation_key: pc_times
     thursday:
-      name: Thursday
-      description: Select times the device should be blocked
       required: false
       selector:
         select:
@@ -154,8 +130,6 @@ device_internet_rules:
           options: *pc_time_options
           translation_key: pc_times
     friday:
-      name: Friday
-      description: Select times the device should be blocked
       required: false
       selector:
         select:
@@ -164,8 +138,6 @@ device_internet_rules:
           options: *pc_time_options
           translation_key: pc_times
     saturday:
-      name: Saturday
-      description: Select times the device should be blocked
       required: false
       selector:
         select:
@@ -177,17 +149,11 @@ device_internet_rules:
 reboot_mesh:
   fields:
     mesh:
-      name: Mesh
-      description: The Mesh that the action should be executed on
       required: true
       selector:
         config_entry:
           integration: linksys_velop
     acknowledge:
-      name: "Acknowledge"
-      description:
-        Rebooting the mesh will force a reboot on all secondary nodes.
-        If you are sure you want to do this, enable this setting and turn it on.
       required: false
       selector:
         boolean:
@@ -195,21 +161,15 @@ reboot_mesh:
 rename_device:
   fields:
     mesh:
-      name: Mesh
-      description: The Mesh that the action should be executed on
       required: true
       selector:
         config_entry:
           integration: linksys_velop
     device:
-      name: Device
-      description: The name or identifier of the device to rename
       required: true
       selector:
         text:
     new_name:
-      name: New Name
-      description: The new name for the device
       required: true
       selector:
         text:
