@@ -1,5 +1,8 @@
 changelog:
   categories:
+    - title: ⛓️‍💥 Breaking Changes
+      labels:
+        - breaking-change
     - title: 🎊 Features
       labels:
         - enhancement
@@ -9,7 +12,7 @@ changelog:
     - title: 📄 Documentation
       labels:
         - documentation
-    - title: 🪣 What's Changed
+    - title: 🪣 Miscellaneous
       labels:
         - '*'
       exclude:
