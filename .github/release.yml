@@ -6,6 +6,9 @@ changelog:
     - title: 🐛 Fixes
       labels:
         - bug
+    - title: 📄 Documentation
+      labels:
+        - documentation
     - title: 🪣 What's Changed
       labels:
         - '*'
@@ -15,9 +18,6 @@ changelog:
           - dependencies
           - documentation
           - enhancement
-    - title: Documentation
-      labels:
-        - documentation
     - title: ⚙️ Dependencies
       labels:
         - dependencies
