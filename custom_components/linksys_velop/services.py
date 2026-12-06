@@ -73,6 +73,25 @@ def _get_device(mesh: MeshSnapshot, value: str) -> tuple[DeviceEntity, ...] | No
     return ret or None
 
 
+def _get_unique_device(mesh: MeshSnapshot, value: str) -> DeviceEntity:
+    """Find exactly one mesh device by its name or unique ID."""
+    devices = _get_device(mesh, value)
+    if not devices:
+        raise MeshInvalidInput(f"Unknown device: {value}") from None
+
+    if len(devices) == 1:
+        return devices[0]
+
+    raise ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key="not_unique",
+        translation_placeholders={
+            "device": value,
+            "num_found": str(len(devices)),
+        },
+    )
+
+
 async def delete_device(
     _hass: HomeAssistant,
     _config_entry: LinksysVelopConfigEntry,
@@ -89,21 +108,7 @@ async def delete_device(
     """
     _LOGGER.debug("entered, device: %s", device)
 
-    devices = _get_device(mesh_data, device)
-    if not devices:
-        raise MeshInvalidInput(f"Unknown device: {device}") from None
-
-    device_to_delete = devices[0]
-    if len(devices) > 1:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="not_unique",
-            translation_placeholders={
-                "device": device,
-                "num_found": str(len(devices)),
-            },
-        )
-
+    device_to_delete = _get_unique_device(mesh_data, device)
     await device_to_delete.async_delete()
 
     _LOGGER.debug("exited")
@@ -127,10 +132,7 @@ async def device_internet_access(
     """
     _LOGGER.debug("entered, device: %s, pause: %s", device, pause)
 
-    devices = _get_device(mesh_data, device)
-    if not devices:
-        raise MeshInvalidInput(f"Unknown device: {device}") from None
-
+    target_device = _get_unique_device(mesh_data, device)
     rules_to_apply: dict[str, str | None] = {}
     for weekday in Weekdays:
         rules_to_apply[weekday.name.lower()] = (
@@ -143,7 +145,7 @@ async def device_internet_access(
             )
         )
 
-    await devices[0].async_set_parental_control_rules(rules_to_apply, pause)
+    await target_device.async_set_parental_control_rules(rules_to_apply, pause)
 
     _LOGGER.debug("exited")
 
@@ -178,10 +180,7 @@ async def device_internet_rules(
     """
     _LOGGER.debug("entered, device: %s", device)
 
-    devices = _get_device(mesh_data, device)
-    if not devices:
-        raise MeshInvalidInput(f"Unknown device: {device}") from None
-
+    target_device = _get_unique_device(mesh_data, device)
     times_by_day: dict[str, list[str] | None] = {
         "sunday": sunday,
         "monday": monday,
@@ -201,7 +200,7 @@ async def device_internet_rules(
             rules_to_apply[weekday.name.lower()] = None
 
     _LOGGER.debug("rules_to_apply: %s", rules_to_apply)
-    await devices[0].async_set_parental_control_rules(rules_to_apply)
+    await target_device.async_set_parental_control_rules(rules_to_apply)
 
     _LOGGER.debug("exited")
 
@@ -273,21 +272,7 @@ async def rename_device(
     """
     _LOGGER.debug("entered, device: %s, new_name: %s", device, new_name)
 
-    devices = _get_device(mesh_data, device)
-    if not devices:
-        raise MeshInvalidInput(f"Unknown device: {device}") from None
-
-    device_to_rename = devices[0]
-    if len(devices) > 1:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="not_unique",
-            translation_placeholders={
-                "device": device,
-                "num_found": str(len(devices)),
-            },
-        )
-
+    device_to_rename = _get_unique_device(mesh_data, device)
     if device_to_rename.name != new_name:
         _LOGGER.debug("renaming device: %s", device_to_rename.unique_id)
         await device_to_rename.async_rename(new_name)
