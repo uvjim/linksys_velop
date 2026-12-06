@@ -632,16 +632,6 @@
         }
     },
     "services": {
-        "check_updates": {
-            "description": "Instruct the mesh to check for firmware updates",
-            "name": "Check for Updates",
-            "fields": {
-                "mesh": {
-                    "description": "The Mesh that the action should be executed on",
-                    "name": "Mesh"
-                }
-            }
-        },
         "delete_device": {
             "description": "Delete a device from the mesh Device List (only a single device can be deleted at a time). The mesh will reject the request if the device is not marked as offline.",
             "name": "Delete Device",
@@ -745,16 +735,6 @@
                 "new_name": {
                     "description": "The new name for the device",
                     "name": "New Name"
-                }
-            }
-        },
-        "start_speedtest": {
-            "description": "Instruct the mesh to carry out a Speedtest",
-            "name": "Execute Speedtest",
-            "fields": {
-                "mesh": {
-                    "description": "The Mesh that the action should be executed on",
-                    "name": "Mesh"
                 }
             }
         }
