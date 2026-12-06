@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import voluptuous as vol
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from pyvelop.exceptions import MeshInvalidInput
@@ -414,11 +414,14 @@ async def _async_service_call(hass: HomeAssistant, call: ServiceCall) -> None:
     _LOGGER.debug("exited")
 
 
-def register_services(hass: HomeAssistant) -> None:
+@callback
+def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's services with Home Assistant.
 
     :param hass: Home Assistant instance.
     """
+
+    _LOGGER.debug("registering services")
     for service_name, service_details in SERVICES.items():
         hass.services.async_register(
             domain=DOMAIN,
@@ -428,12 +431,3 @@ def register_services(hass: HomeAssistant) -> None:
             # continues to build schemas with Voluptuous.
             schema=cast(Any, service_details.schema),
         )
-
-
-def unregister_services(hass: HomeAssistant) -> None:
-    """Remove the integration's services from Home Assistant.
-
-    :param hass: Home Assistant instance.
-    """
-    for service_name in SERVICES:
-        hass.services.async_remove(domain=DOMAIN, service=service_name)
