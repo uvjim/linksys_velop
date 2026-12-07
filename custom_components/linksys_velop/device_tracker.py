@@ -77,6 +77,7 @@ async def async_setup_entry(
                 LinksysVelopDeviceTrackerMultiUseEntity(
                     coordinator=config_entry.runtime_data.coordinator,
                     description=LinksysVelopDeviceTrackerEntityDescription(
+                        entity_registry_enabled_default=True,
                         name=device.name.value,
                         key="",
                         target_type=EntityType.MESH,
