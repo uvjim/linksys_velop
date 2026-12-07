@@ -232,6 +232,16 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
 
     @property
     @override
+    def name(self) -> str:
+        """Return the current name reported for the tracked device."""
+        device: TargetEntityType = self._get_target()
+        if isinstance(device, DeviceEntity):
+            return device.name.value
+
+        return self.entity_description.name
+
+    @property
+    @override
     def is_connected(self) -> bool | None:
 
         return self._is_connected
