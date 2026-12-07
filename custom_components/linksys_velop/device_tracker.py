@@ -250,7 +250,6 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
     @cached_property
     @override
     def mac_address(self) -> str | None:
-
         ret: str | None = None
         device: TargetEntityType = self._get_target()
 
@@ -268,7 +267,11 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
     @property
     @override
     def unique_id(self) -> str | None:
+        """Return the integration-generated tracker unique ID.
 
+        ScannerEntity convention uses the MAC as the unique ID, but tracker cleanup
+        and repair flows depend on this integration's generated ID.
+        """
         return generate_unique_id(
             self.entity_context.unique_id,
             self.entity_context.data.get("velop", {}).get("id"),
