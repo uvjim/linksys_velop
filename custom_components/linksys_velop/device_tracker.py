@@ -12,7 +12,7 @@ from homeassistant.components.device_tracker import (
     ScannerEntityDescription,
 )
 from homeassistant.components.device_tracker import DOMAIN as ENTITY_DOMAIN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -147,6 +147,19 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
         self._is_connected: bool | None = None
         self._offline_first_seen: int | None = None
 
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Initialize tracker state from the coordinator's current data."""
+        await super().async_added_to_hass()
+        self._process_device_update()
+
+    @callback
+    @override
+    def _handle_coordinator_update(self) -> None:
+        """Process tracker changes before writing the updated state."""
+        self._process_device_update()
+        super()._handle_coordinator_update()
+
     def _process_device_update(self) -> None:
         """Establish device state or attribute changes."""
 
@@ -221,7 +234,6 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
     @override
     def is_connected(self) -> bool | None:
 
-        self._process_device_update()
         return self._is_connected
 
     @cached_property
