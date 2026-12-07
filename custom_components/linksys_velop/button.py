@@ -121,18 +121,17 @@ async def async_restart_primary_node(
         )
     # endregion
 
-    await coordinator.api.async_reboot_mesh(True)
-
-    # region #-- flag reboot complete and send event --#
-    config_entry.runtime_data.blocking_tasks.remove(BlockingTasks.REBOOT)
-    if EventSubTypes.MESH_REBOOTED.value in config_entry.options.get(
-        CONF_EVENTS_OPTIONS, DEF_EVENTS_OPTIONS
-    ):
-        async_dispatcher_send(
-            coordinator.hass,
-            f"{DOMAIN}_{EventSubTypes.MESH_REBOOTED.value}",
-        )
-    # endregion
+    try:
+        await coordinator.api.async_reboot_mesh(True)
+    finally:
+        if EventSubTypes.MESH_REBOOTED.value in config_entry.options.get(
+            CONF_EVENTS_OPTIONS, DEF_EVENTS_OPTIONS
+        ):
+            async_dispatcher_send(
+                coordinator.hass,
+                f"{DOMAIN}_{EventSubTypes.MESH_REBOOTED.value}",
+            )
+        config_entry.runtime_data.blocking_tasks.remove(BlockingTasks.REBOOT)
 
 
 async def async_start_channel_scan(
