@@ -332,6 +332,16 @@ temporary device option.
   the [select](#select) entity. The `select` entity will no longer have the
   details populated to its attributes.
 
+### Device Role Conflicts
+
+This screen is shown when a device has been selected as both a tracker and a UI
+device.
+
+![Device Conflict Resolution](images/config_device_conflict_resolution.png)
+
+You can choose here to use the device as a device tracker or as a UI device.
+The device will automatically be removed from the other selection.
+
 ### Events
 
 The events selected here will be raised with the `event` entity.
