@@ -23,6 +23,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
+from homeassistant.loader import async_get_integration
 from pyvelop.action_registry import Actions
 from pyvelop.exceptions import (
     MeshAdminAccountLocked,
@@ -515,6 +516,11 @@ _SCHEMA_BUILDERS: dict[
 }
 
 
+async def _get_integration_docs_url(hass: HomeAssistant) -> str | None:
+    integration = await async_get_integration(hass, DOMAIN)
+    return integration.documentation
+
+
 def _is_mesh_by_host(hass: HomeAssistant, host: str) -> LinksysVelopConfigEntry | None:
     """Check if the given host is a Mesh."""
     current_entries = hass.config_entries.async_entries(DOMAIN)
@@ -602,9 +608,10 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             devices = await _async_get_devices(self._mesh)
 
         placeholders: dict[str, str] = {
+            "docs_url": str(await _get_integration_docs_url(self.hass)),
             "flow_name": self.context.get(CONF_TITLE_PLACEHOLDERS, {}).get(
                 CONF_FLOW_NAME, DEF_FLOW_NAME
-            )
+            ),
         }
         errors, placeholders = self._error_details.consume(placeholders)
 
@@ -902,7 +909,6 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             last_step=False,
         )
 
-
     async def async_step_unignore(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -1008,7 +1014,10 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             mesh_api: Mesh = self.config_entry.runtime_data.api
             self._devices = await _async_get_devices(mesh_api)
 
-        placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
+        placeholders: dict[str, str] = {
+            "docs_url": str(await _get_integration_docs_url(self.hass)),
+            "flow_name": self.config_entry.title,
+        }
         errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
@@ -1233,7 +1242,10 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             mesh_api: Mesh = self.config_entry.runtime_data.api
             self._devices = await _async_get_devices(mesh_api)
 
-        placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
+        placeholders: dict[str, str] = {
+            "docs_url": str(await _get_integration_docs_url(self.hass)),
+            "flow_name": self.config_entry.title,
+        }
         errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
