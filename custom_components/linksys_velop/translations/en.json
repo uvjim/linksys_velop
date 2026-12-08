@@ -29,7 +29,7 @@
                 "data": {
                     "tracked": "Available devices"
                 },
-                "description": "Select the devices you would like to use for presence tracking",
+                "description": "Use trackers for home/away presence, typically for mobile devices. A device shouldn't also be selected as a UI device, see the [integration documentation]({docs_url}).",
                 "title": "{flow_name}: Device Trackers"
             },
             "reauth_confirm": {
@@ -568,7 +568,7 @@
                 "data": {
                     "tracked": "Available devices"
                 },
-                "description": "Select the devices you would like to use for presence tracking.",
+                "description": "Use trackers for home/away presence, typically for mobile devices. A device shouldn't also be selected as a UI device, see the [integration documentation]({docs_url}).",
                 "title": "{flow_name}: Device Trackers"
             },
             "entity_options": {
@@ -624,9 +624,9 @@
                     "ui_devices": "Available devices"
                 },
                 "data_description": {
-                    "select_temp_ui_device": "This option will stop writing the selected device details to the attributes and use a temporary device instead."
+                    "select_temp_ui_device": "Exposes details for the currently selected Velop device through a placeholder UI device. Use this when you need device details occasionally without adding that device as a permanent UI device."
                 },
-                "description": "Select the devices that you'd like to have created in the UI.",
+                "description": "Use UI devices for additional Velop entities and device details. A device shouldn't also be selected as a tracker. For details on demand, use the temporary UI device option instead. See the [integration documentation]({docs_url}).",
                 "title": "{flow_name}: UI Devices"
             }
         }

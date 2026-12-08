@@ -303,6 +303,10 @@ It is possible to configure the following options for the integration.
 
 ### Device Trackers
 
+Use trackers for home/away presence, typically for mobile devices. A device
+shouldn't also be selected as a UI device because they server different
+purposes.
+
 ![Configure Device Trackers](images/config_device_trackers.png)
 
 * `Available devices`: a multi-select list of the devices found on the mesh.
@@ -310,9 +314,13 @@ It is possible to configure the following options for the integration.
 ### UI Devices
 
 A UI device is one which is available on the mesh and you would like to have
-further information available in Home Assistant. IT could be that you want to
+further information available in Home Assistant. It could be that you want to
 create automations based on a device signal strength, parent node or state
-(without using a `device tracker`).
+(without using a `device tracker`). You would use a UI device if your intention
+was to also use the available values in automations or scripts.
+
+If you only need to occassionally look at these values then you can enable the
+temporary device option.
 
 ![Configure UI Devices](images/config_ui_devices.png)
 
