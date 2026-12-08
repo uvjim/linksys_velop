@@ -618,6 +618,10 @@
                 "description": "Set the various timers for the integration.",
                 "title": "{flow_name}: Timers"
             },
+            "tracker_ui_device_conflict": {
+                "description": "Choose the role for each overlapping device. It will be removed from the other selection automatically.",
+                "title": "{flow_name}: Resolve device selection conflicts"
+            },
             "ui_device": {
                 "data": {
                     "select_temp_ui_device": "Use a temporary device for select entity details",
@@ -632,6 +636,12 @@
         }
     },
     "selector": {
+        "tracker_ui_device_conflict": {
+            "options": {
+                "tracker": "Keep as a device tracker",
+                "ui_device": "Keep as a UI device"
+            }
+        },
         "events_options": {
             "options": {
                 "mesh_rebooted": "Mesh rebooted",
