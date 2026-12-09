@@ -35,7 +35,7 @@ from pyvelop.exceptions import (
     MeshNodeNotPrimary,
 )
 from pyvelop.mesh import Mesh
-from pyvelop.mesh_entity import DeviceEntity, NodeEntity, NodeType
+from pyvelop.mesh_entity import NodeEntity, NodeType
 
 from . import LinksysVelopConfigEntry
 from .const import (
@@ -66,7 +66,11 @@ from .const import (
     DOMAIN,
     ST_IGD,
 )
-from .helpers import async_get_integration_version
+from .helpers import (
+    async_get_device_labels,
+    async_get_integration_version,
+    get_tracker_ui_device_conflicts,
+)
 from .logger import Logger
 
 # endregion
@@ -554,25 +558,6 @@ async def _get_integration_docs_url(hass: HomeAssistant) -> str | None:
     return integration.documentation
 
 
-def _get_tracker_ui_device_conflicts(
-    tracker_ids: Sequence[str],
-    ui_device_ids: Sequence[str],
-    placeholder_ui_device_id: str | None,
-) -> set[str]:
-    """Find Velop devices selected as both trackers and UI devices.
-
-    :param tracker_ids: Velop device IDs selected for presence tracking.
-    :param ui_device_ids: Velop device IDs selected for additional UI entities.
-    :param placeholder_ui_device_id: Placeholder UI device ID, if configured.
-    :returns: The overlapping Velop device IDs, excluding the placeholder UI device.
-    """
-    concrete_ui_device_ids = set(ui_device_ids)
-    if placeholder_ui_device_id is not None:
-        concrete_ui_device_ids.discard(placeholder_ui_device_id)
-
-    return set(tracker_ids) & concrete_ui_device_ids
-
-
 def _is_mesh_by_host(hass: HomeAssistant, host: str) -> LinksysVelopConfigEntry | None:
     """Check if the given host is a Mesh."""
     current_entries = hass.config_entries.async_entries(DOMAIN)
@@ -585,24 +570,6 @@ def _is_mesh_by_host(hass: HomeAssistant, host: str) -> LinksysVelopConfigEntry 
         return matching_entry[0]
 
     return None
-
-
-async def _async_get_devices(mesh: Mesh) -> dict[str, str]:
-    """Get the devices from the mesh for display purposes.
-
-    The device unique_id (as per the Mesh) is used as the key.
-
-    :param mesh: the Mesh object
-    :return: a dictionary containing the devices to present
-    """
-    ret: dict = {}
-
-    devices: tuple[DeviceEntity, ...] = await mesh.async_get_devices()
-    for device in devices:
-        for adapter in device.adapter_info:
-            ret[device.unique_id.value] = f"{device.name} --> {adapter.mac}"
-
-    return ret
 
 
 class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -657,7 +624,7 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_finish()
 
         if self._mesh is not None:
-            devices = await _async_get_devices(self._mesh)
+            devices = await async_get_device_labels(self._mesh)
 
         placeholders: dict[str, str] = {
             "docs_url": str(await _get_integration_docs_url(self.hass)),
@@ -1050,7 +1017,7 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
     def _update_tracker_ui_device_conflicts(self) -> None:
         """Store the conflicts between the current tracker and UI-device selections."""
-        self._tracker_ui_device_conflicts = _get_tracker_ui_device_conflicts(
+        self._tracker_ui_device_conflicts = get_tracker_ui_device_conflicts(
             self._options.get(CONF_DEVICE_TRACKERS, []),
             self._options.get(CONF_UI_DEVICES, []),
             self._data.get(CONF_UI_PLACEHOLDER_DEVICE_ID),
@@ -1074,7 +1041,7 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         # retrieve devices
         if self._devices is None:
             mesh_api: Mesh = self.config_entry.runtime_data.api
-            self._devices = await _async_get_devices(mesh_api)
+            self._devices = await async_get_device_labels(mesh_api)
 
         placeholders: dict[str, str] = {
             "docs_url": str(await _get_integration_docs_url(self.hass)),
@@ -1360,7 +1327,7 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         # retrieve devices
         if self._devices is None:
             mesh_api: Mesh = self.config_entry.runtime_data.api
-            self._devices = await _async_get_devices(mesh_api)
+            self._devices = await async_get_device_labels(mesh_api)
 
         placeholders: dict[str, str] = {
             "docs_url": str(await _get_integration_docs_url(self.hass)),

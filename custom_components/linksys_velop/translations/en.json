@@ -560,6 +560,20 @@
                     }
                 }
             }
+        },
+        "tracker_ui_device_conflict": {
+            "title": "{flow_name}: {device_name} is selected as both a tracker and a UI device",
+            "fix_flow": {
+                "step": {
+                    "resolve": {
+                        "title": "Resolve the device role",
+                        "description": "Choose whether {device_name} should remain a device tracker or a UI device. It will be removed from the other selection automatically.",
+                        "data": {
+                            "device_role": "Device role"
+                        }
+                    }
+                }
+            }
         }
     },
     "options": {

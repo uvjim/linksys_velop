@@ -2,6 +2,7 @@
 
 # region #-- imports --#
 import logging
+from collections.abc import Sequence
 
 from awesomeversion import AwesomeVersion
 from homeassistant.const import Platform
@@ -13,6 +14,8 @@ from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
 from homeassistant.helpers.entity_registry import EntityRegistry, RegistryEntry
 from homeassistant.loader import Integration, async_get_integration
 from homeassistant.util import slugify
+from pyvelop.mesh import Mesh
+from pyvelop.mesh_entity import DeviceEntity
 
 from .const import DOMAIN
 from .logger import Logger
@@ -21,6 +24,53 @@ from .logger import Logger
 
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+
+
+def get_tracker_ui_device_conflicts(
+    tracker_ids: Sequence[str],
+    ui_device_ids: Sequence[str],
+    placeholder_ui_device_id: str | None,
+) -> set[str]:
+    """Find Velop devices selected as both trackers and UI devices.
+
+    :param tracker_ids: Velop device IDs selected for presence tracking.
+    :param ui_device_ids: Velop device IDs selected for additional UI entities.
+    :param placeholder_ui_device_id: Placeholder UI-device ID, if configured.
+    :returns: The overlapping Velop device IDs, excluding the placeholder device.
+    """
+    concrete_ui_device_ids = set(ui_device_ids)
+    if placeholder_ui_device_id is not None:
+        concrete_ui_device_ids.discard(placeholder_ui_device_id)
+
+    return set(tracker_ids) & concrete_ui_device_ids
+
+
+async def async_get_device_labels(mesh: Mesh) -> dict[str, str]:
+    """Get the mesh devices and their adapter addresses for display.
+
+    :param mesh: The mesh API instance.
+    :returns: A mapping of Velop device IDs to display labels.
+    """
+    return get_device_labels(await mesh.async_get_devices())
+
+
+def get_device_labels(devices: Sequence[DeviceEntity]) -> dict[str, str]:
+    """Get display labels for mesh devices.
+
+    :param devices: The mesh devices.
+    :returns: A mapping of Velop device IDs to display labels.
+    """
+    labels: dict[str, str] = {}
+    for device in devices:
+        device_id = device.unique_id.value
+        if device_id is None:
+            continue
+
+        labels[device_id] = device.name.value
+        for adapter in device.adapter_info:
+            labels[device_id] = f"{device.name.value} --> {adapter.mac}"
+
+    return labels
 
 
 def generate_unique_id(

@@ -47,6 +47,7 @@ from .helpers import (
     remove_velop_entity_from_registry,
 )
 from .logger import Logger
+from .repairs import create_or_clear_tracker_ui_device_conflict_issues
 from .services import async_setup_services
 
 # endregion
@@ -331,6 +332,7 @@ async def async_setup_entry(
         coordinator=coordinator,
     )
     await coordinator.async_config_entry_first_refresh()
+    create_or_clear_tracker_ui_device_conflict_issues(hass, config_entry)
 
     # setup platforms
     _LOGGER.debug("setting up platforms: %s", list(map(str, _PLATFORMS)))
