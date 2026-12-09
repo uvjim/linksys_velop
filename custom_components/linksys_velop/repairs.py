@@ -13,20 +13,92 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.core import __version__ as HA_VERSION
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import selector
+from homeassistant.helpers.issue_registry import IssueSeverity
 
 from .const import (
     CONF_DEVICE_TRACKERS,
+    CONF_DEVICE_TRACKERS_TO_REMOVE,
     CONF_UI_DEVICES,
+    CONF_UI_DEVICES_TO_REMOVE,
+    CONF_UI_PLACEHOLDER_DEVICE_ID,
+    DOMAIN,
     ISSUE_MISSING_DEVICE_TRACKER,
     ISSUE_MISSING_UI_DEVICE,
+    ISSUE_TRACKER_UI_DEVICE_CONFLICT,
 )
-from .helpers import remove_velop_device_from_registry
+from .helpers import (
+    get_device_labels,
+    get_tracker_ui_device_conflicts,
+    remove_velop_device_from_registry,
+)
 from .logger import Logger
 
 # endregion
 
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+
+
+def create_or_clear_tracker_ui_device_conflict_issues(
+    hass: HomeAssistant, config_entry: ConfigEntry
+) -> None:
+    """Create or clear repair issues for overlapping device selections.
+
+    :param hass: The Home Assistant instance.
+    :param config_entry: The integration config entry to inspect.
+    """
+    conflicts = get_tracker_ui_device_conflicts(
+        config_entry.options.get(CONF_DEVICE_TRACKERS, []),
+        config_entry.options.get(CONF_UI_DEVICES, []),
+        config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID),
+    )
+    issue_registry = ir.async_get(hass)
+    issue_prefix = f"{ISSUE_TRACKER_UI_DEVICE_CONFLICT}::{config_entry.entry_id}"
+    issue_id_prefix = f"{issue_prefix}::"
+    expected_issue_ids = {
+        f"{issue_id_prefix}{device_id}" for device_id in conflicts
+    }
+
+    for domain, existing_issue_id in tuple(issue_registry.issues):
+        if domain != DOMAIN:
+            continue
+        if (
+            existing_issue_id == issue_prefix
+            or (
+                existing_issue_id.startswith(issue_id_prefix)
+                and existing_issue_id not in expected_issue_ids
+            )
+        ):
+            issue_registry.async_delete(DOMAIN, existing_issue_id)
+
+    mesh_snapshot = config_entry.runtime_data.coordinator.data.mesh
+    device_labels = (
+        get_device_labels(mesh_snapshot.devices) if mesh_snapshot is not None else {}
+    )
+
+    for device_id in conflicts:
+        device_name = device_labels.get(device_id, device_id)
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"{issue_id_prefix}{device_id}",
+            config_entry_id=config_entry.entry_id,
+            data={
+                "config_entry": config_entry.entry_id,
+                "device_id": device_id,
+                "device_name": device_name,
+            },
+            is_fixable=True,
+            is_persistent=True,
+            severity=IssueSeverity.WARNING,
+            translation_key=ISSUE_TRACKER_UI_DEVICE_CONFLICT,
+            translation_placeholders={
+                "flow_name": config_entry.title,
+                "device_name": device_name,
+            },
+        )
 
 
 async def async_create_fix_flow(
@@ -40,6 +112,9 @@ async def async_create_fix_flow(
 
     if issue_id.startswith(ISSUE_MISSING_UI_DEVICE):
         return IssueMissingUIDeviceRepairFlow()
+
+    if issue_id.startswith(ISSUE_TRACKER_UI_DEVICE_CONFLICT):
+        return IssueTrackerUIDeviceConflictRepairFlow()
 
     raise ValueError(f"unknown repair {issue_id}")
 
@@ -69,14 +144,15 @@ class IssueMissingDeviceTrackerRepairFlow(RepairsFlow):
             if tracker_entity is not None:
                 # region # -- cleanup the config entry --#
                 config_entry: ConfigEntry | None = (
-                    self.hass.config_entries.async_get_entry(
-                        config_entry_id
-                    )
+                    self.hass.config_entries.async_get_entry(config_entry_id)
                 )
                 if config_entry is not None:
                     new_options = copy.deepcopy(dict(config_entry.options))
                     tracked_devices = new_options.get(CONF_DEVICE_TRACKERS, [])
-                    if isinstance(tracked_devices, list) and velop_id in tracked_devices:
+                    if (
+                        isinstance(tracked_devices, list)
+                        and velop_id in tracked_devices
+                    ):
                         new_options[CONF_DEVICE_TRACKERS] = [
                             tracked_id
                             for tracked_id in tracked_devices
@@ -189,4 +265,95 @@ class IssueMissingUIDeviceRepairFlow(RepairsFlow):
             description_placeholders={
                 "device_name": str((self.data or {}).get("device_name", ""))
             },
+        )
+
+
+class IssueTrackerUIDeviceConflictRepairFlow(RepairsFlow):
+    """Resolve devices selected as both trackers and UI devices."""
+
+    async def async_step_init(
+        self, _: dict[str, str] | None = None
+    ) -> RepairsFlowResult:
+        """Start the conflict resolution step."""
+        return await self.async_step_resolve()
+
+    async def async_step_resolve(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Display and process device role choices."""
+        repair_data = self.data or {}
+        entry_id = str(repair_data.get("config_entry", ""))
+        device_id = str(repair_data.get("device_id", ""))
+        device_name = str(repair_data.get("device_name", device_id))
+        config_entry = self.hass.config_entries.async_get_entry(entry_id)
+        if config_entry is None:
+            ir.async_get(self.hass).async_delete(DOMAIN, self.issue_id)
+            return self.async_create_entry(title="", data={})
+
+        conflicts = get_tracker_ui_device_conflicts(
+            config_entry.options.get(CONF_DEVICE_TRACKERS, []),
+            config_entry.options.get(CONF_UI_DEVICES, []),
+            config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID),
+        )
+        if device_id not in conflicts:
+            ir.async_get(self.hass).async_delete(DOMAIN, self.issue_id)
+            return self.async_create_entry(title="", data={})
+
+        if user_input is not None:
+            winner = user_input["device_role"]
+            if winner not in ("tracker", "ui_device"):
+                raise ValueError(f"Unexpected conflict resolution: {winner}")
+
+            new_options = copy.deepcopy(dict(config_entry.options))
+            trackers = list(new_options.get(CONF_DEVICE_TRACKERS, []))
+            ui_devices = list(new_options.get(CONF_UI_DEVICES, []))
+            new_data = copy.deepcopy(dict(config_entry.data))
+            trackers_to_remove = list(new_data.get(CONF_DEVICE_TRACKERS_TO_REMOVE, []))
+            ui_devices_to_remove = list(new_data.get(CONF_UI_DEVICES_TO_REMOVE, []))
+
+            if winner == "tracker":
+                ui_devices = [
+                    ui_device_id
+                    for ui_device_id in ui_devices
+                    if ui_device_id != device_id
+                ]
+                if device_id not in ui_devices_to_remove:
+                    ui_devices_to_remove.append(device_id)
+            else:
+                trackers = [
+                    tracker_id for tracker_id in trackers if tracker_id != device_id
+                ]
+                if device_id not in trackers_to_remove:
+                    trackers_to_remove.append(device_id)
+
+            new_options[CONF_DEVICE_TRACKERS] = trackers
+            new_options[CONF_UI_DEVICES] = ui_devices
+            new_data[CONF_DEVICE_TRACKERS_TO_REMOVE] = trackers_to_remove
+            new_data[CONF_UI_DEVICES_TO_REMOVE] = ui_devices_to_remove
+            self.hass.config_entries.async_update_entry(
+                config_entry,
+                data=new_data,
+                options=new_options,
+            )
+            ir.async_get(self.hass).async_delete(DOMAIN, self.issue_id)
+            self.hass.config_entries.async_schedule_reload(config_entry.entry_id)
+            return self.async_create_entry(title="", data={})
+
+        return self.async_show_form(
+            step_id="resolve",
+            data_schema=cast(
+                Any,
+                vol.Schema(
+                    {
+                        vol.Required("device_role"): selector.SelectSelector(
+                            config=selector.SelectSelectorConfig(
+                                mode=selector.SelectSelectorMode.DROPDOWN,
+                                options=["tracker", "ui_device"],
+                                translation_key="tracker_ui_device_conflict",
+                            )
+                        )
+                    }
+                ),
+            ),
+            description_placeholders={"device_name": device_name},
         )
