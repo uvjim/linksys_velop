@@ -35,7 +35,7 @@ from pyvelop.exceptions import (
     MeshTimeoutError,
 )
 from pyvelop.mesh import Mesh, MeshSnapshot, SpeedtestResult
-from pyvelop.mesh_entity import AdapterInfo, DeviceEntity, NodeEntity, NodeType
+from pyvelop.mesh_entity import DeviceEntity, NodeEntity, NodeType
 
 from .const import (
     CONF_API_REQUEST_TIMEOUT,
@@ -329,9 +329,7 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
             )
 
             if entity:
-                create_tracker_issue(
-                    self.hass, self.config_entry, entity, tracker_id
-                )
+                create_tracker_issue(self.hass, self.config_entry, entity, tracker_id)
             else:
                 remove_tracker_from_options(self.hass, self.config_entry, tracker_id)
 
@@ -438,7 +436,7 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
 
             # via device (parent)
             if curr_node.type.value == NodeType.SECONDARY:
-                parent = get_parent_node_for_node(curr_node, mesh_data)
+                parent = curr_node.parent.value
                 if parent and parent.serial.value:
                     parent_dr = get_registry_device(
                         self.hass, parent.serial.value, self.config_entry.entry_id
@@ -456,7 +454,7 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
         device_registry: DeviceRegistry,
         current_devices: set[str],
     ) -> None:
-        """Synchronize device names and handle missing UI devices.
+        """Synchronise UI device names and parent nodes, and handle missing devices.
 
         :param mesh_data: current data from the mesh.
         :param device_registry: `DeviceRegistry` object that should be updated.
@@ -476,12 +474,30 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
                 (d for d in mesh_data.devices if d.unique_id.value == ui_id), None
             )
 
-            # device exists in mesh and registry -> update name if changed
+            # device exists in mesh and registry -> update name and parent if changed
             if cur_ui_entity and dr_ui_device:
+                updates = {}
+
+                # name
                 if cur_ui_entity.name.value != dr_ui_device.name:
-                    device_registry.async_update_device(
-                        dr_ui_device.id, name=cur_ui_entity.name.value
+                    updates["name"] = cur_ui_entity.name.value
+
+                # via device (parent)
+                parent = cur_ui_entity.parent.value
+                if parent and parent.serial.value:
+                    parent_dr = get_registry_device(
+                        self.hass, parent.serial.value, self.config_entry.entry_id
                     )
+                    if parent_dr and dr_ui_device.via_device_id != parent_dr.id:
+                        updates["via_device_id"] = parent_dr.id
+
+                if updates:
+                    _LOGGER.debug(
+                        "Updating attributes for %s: %s",
+                        cur_ui_entity.name,
+                        updates,
+                    )
+                    device_registry.async_update_device(dr_ui_device.id, **updates)
 
             # device is missing from current mesh data
             elif ui_id not in current_devices:
@@ -679,46 +695,6 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
         # restore cached values
         for t, value in cache.items():
             self._timers[t]["last_success"] = value
-
-
-def get_parent_node_for_node(
-    node: NodeEntity, mesh: MeshSnapshot
-) -> NodeEntity | None:
-    """Find the parent node for a mesh node.
-
-    The parent is first looked up using the node's primary adapter and parent
-    ID. If that does not find it, the search falls back to the parent name.
-
-    :param node: The mesh node whose parent should be found.
-    :param mesh: The mesh snapshot containing the available nodes.
-    :return: The parent node, or None if no matching parent is found.
-    """
-    parent_node: NodeEntity | None = None
-    adapter_main: AdapterInfo | None = next(
-        (adapter for adapter in node.adapter_info if adapter.primary),
-        None,
-    )
-
-    if adapter_main is not None:
-        parent_node = next(
-            (
-                candidate
-                for candidate in mesh.nodes
-                if candidate.unique_id == adapter_main.parent_id
-            ),
-            None,
-        )
-    if parent_node is not None:
-        return parent_node
-
-    return next(
-        (
-            candidate
-            for candidate in mesh.nodes
-            if candidate.name == node.parent_name
-        ),
-        None,
-    )
 
 
 def get_mesh_device_for_config_entry(
