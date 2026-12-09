@@ -128,11 +128,13 @@ class LinksysVelopMultiUseEntity(
                     "identifiers": {(DOMAIN, str(self.entity_context.unique_id))},
                     "manufacturer": (
                         str(target.manufacturer)
-                        if target and not is_placeholder
-                        else ""
+                        if target and target.manufacturer and not is_placeholder
+                        else None
                     ),
                     "model": (
-                        str(target.model) if target and not is_placeholder else ""
+                        str(target.model)
+                        if target and target.model and not is_placeholder
+                        else None
                     ),
                     "name": (
                         str(target.name)
