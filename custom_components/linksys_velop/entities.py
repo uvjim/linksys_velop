@@ -17,6 +17,7 @@ from pyvelop.mesh_entity import DeviceEntity, NodeEntity, NodeType
 
 from .const import (
     CONF_UI_PLACEHOLDER_DEVICE_ID,
+    DEF_PLACEHOLDER_DEVICE_NAME,
     DOMAIN,
     PYVELOP_AUTHOR,
     PYVELOP_NAME,
@@ -136,7 +137,7 @@ class LinksysVelopMultiUseEntity(
                     "name": (
                         str(target.name)
                         if target and not is_placeholder
-                        else "Placeholder Device"
+                        else DEF_PLACEHOLDER_DEVICE_NAME
                     ),
                 }
             elif isinstance(target, NodeEntity) and target.serial is not None:
