@@ -15,6 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import selector
+from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.issue_registry import IssueSeverity
 
 from .const import (
@@ -39,6 +40,57 @@ from .logger import Logger
 
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+
+
+def create_missing_ui_issue(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    device: DeviceEntry,
+    ui_id: str,
+) -> None:
+    """Create a Home Assistant issue for a missing UI device."""
+    name = device.name_by_user or device.name
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_MISSING_UI_DEVICE}::{ui_id}",
+        data={
+            "config_entry": config_entry.entry_id,
+            "device_name": name,
+            "velop_id": ui_id,
+        },
+        is_fixable=True,
+        is_persistent=False,
+        severity=IssueSeverity.WARNING,
+        translation_key=ISSUE_MISSING_UI_DEVICE,
+        translation_placeholders={"device_name": str(name)},
+    )
+
+
+def create_tracker_issue(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    entity: er.RegistryEntry,
+    tracker_id: str,
+) -> None:
+    """Create a Home Assistant issue for a missing device tracker."""
+    name = entity.name or entity.original_name or ""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ISSUE_MISSING_DEVICE_TRACKER,
+        data={
+            "config_entry": config_entry.entry_id,
+            "device_id": entity.entity_id,
+            "device_name": name,
+            "velop_id": tracker_id,
+        },
+        is_fixable=True,
+        is_persistent=False,
+        severity=IssueSeverity.ERROR,
+        translation_key=ISSUE_MISSING_DEVICE_TRACKER,
+        translation_placeholders={"device_name": name},
+    )
 
 
 def create_or_clear_tracker_ui_device_conflict_issues(
