@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from dataclasses import dataclass, field, is_dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from typing import Any, override
 
@@ -106,72 +106,68 @@ class LinksysVelopMultiUseEntity(
         target_type = self.entity_description.target_type
 
         if target_type == EntityType.MESH:
-            return DeviceInfo(
-                configuration_url=f"http://{self.coordinator.api.connected_node}",
-                entry_type=DeviceEntryType.SERVICE,
-                identifiers={(DOMAIN, self.entity_context.unique_id)},
-                manufacturer=PYVELOP_AUTHOR,
-                model=f"{PYVELOP_NAME} ({PYVELOP_VERSION})",
-                name="Mesh",
-                sw_version="",
+            device_info = {
+                "configuration_url": f"http://{self.coordinator.api.connected_node}",
+                "entry_type": DeviceEntryType.SERVICE,
+                "identifiers": {(DOMAIN, self.entity_context.unique_id)},
+                "manufacturer": PYVELOP_AUTHOR,
+                "model": f"{PYVELOP_NAME} ({PYVELOP_VERSION})",
+                "name": "Mesh",
+                "sw_version": "",
+            }
+        elif target_type in (EntityType.DEVICE, EntityType.NODE):
+            target = self._get_target()
+            placeholder_id = self.coordinator.config_entry.data.get(
+                CONF_UI_PLACEHOLDER_DEVICE_ID
             )
+            is_placeholder = self.entity_context.unique_id == placeholder_id
 
-        if target_type not in (EntityType.DEVICE, EntityType.NODE):
+            if isinstance(target, DeviceEntity) or target is None:
+                device_info = {
+                    "identifiers": {(DOMAIN, str(self.entity_context.unique_id))},
+                    "manufacturer": (
+                        str(target.manufacturer)
+                        if target and not is_placeholder
+                        else ""
+                    ),
+                    "model": (
+                        str(target.model) if target and not is_placeholder else ""
+                    ),
+                    "name": (
+                        str(target.name)
+                        if target and not is_placeholder
+                        else "Placeholder Device"
+                    ),
+                }
+            elif isinstance(target, NodeEntity) and target.serial is not None:
+                device_info = {
+                    "hw_version": str(target.hardware_version),
+                    "identifiers": {(DOMAIN, str(target.serial))},
+                    "model": str(target.model),
+                    "name": str(target.name),
+                    "manufacturer": str(target.manufacturer),
+                    "serial_number": str(target.serial),
+                    "sw_version": target.firmware.get("version", ""),
+                }
+
+                if target.type == NodeType.PRIMARY:
+                    device_info["configuration_url"] = (
+                        f"http://{self.coordinator.api.connected_node}"
+                    )
+                elif target.type == NodeType.SECONDARY and target.adapter_info:
+                    adapter_main = next(
+                        (adi for adi in target.adapter_info if adi.primary), None
+                    )
+                    if adapter_main and adapter_main.ip:
+                        device_info["configuration_url"] = (
+                            f"http://{adapter_main.ip}/ca"
+                        )
+            else:
+                return None
+        else:
             return None
 
-        target = self._get_target()
-        placeholder_id = self.coordinator.config_entry.data.get(
-            CONF_UI_PLACEHOLDER_DEVICE_ID
-        )
-        is_placeholder = self.entity_context.unique_id == placeholder_id
-
-        if isinstance(target, DeviceEntity) or target is None:
-            return DeviceInfo(
-                identifiers={(DOMAIN, str(self.entity_context.unique_id))},
-                manufacturer=(
-                    str(target.manufacturer) if target and not is_placeholder else ""
-                ),
-                model=str(target.model) if target and not is_placeholder else "",
-                name=(
-                    str(target.name)
-                    if target and not is_placeholder
-                    else "Placeholder Device"
-                ),
-            )
-
-        if isinstance(target, NodeEntity) and target.serial is not None:
-            info = DeviceInfo(
-                hw_version=str(target.hardware_version),
-                identifiers={(DOMAIN, str(target.serial))},
-                model=str(target.model),
-                name=str(target.name),
-                manufacturer=str(target.manufacturer),
-                serial_number=str(target.serial),
-                sw_version=target.firmware.get("version", ""),
-            )
-
-            if target.type == NodeType.PRIMARY:
-                config_url = f"http://{self.coordinator.api.connected_node}"
-                # TODO: remove the is_dataclass check when bumping min HASS to 2026.11.x
-                if is_dataclass(info):
-                    info.configuration_url = config_url
-                else:
-                    info["configuration_url"] = config_url
-            elif target.type == NodeType.SECONDARY and target.adapter_info:
-                adapter_main = next(
-                    (adi for adi in target.adapter_info if adi.primary), None
-                )
-                if adapter_main and adapter_main.ip:
-                    config_url = f"http://{adapter_main.ip}/ca"
-                    # TODO: remove the is_dataclass check when bumping min HASS to 2026.11.x
-                    if is_dataclass(info):
-                        info.configuration_url = config_url
-                    else:
-                        info["configuration_url"] = config_url
-
-            return info
-
-        return None
+        return DeviceInfo(**device_info)
 
     def _get_target(self) -> TargetEntityType | None:
         """Retrieve the target mesh entity for the current entity.
