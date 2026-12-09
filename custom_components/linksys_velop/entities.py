@@ -6,7 +6,11 @@ from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from typing import Any, override
 
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.device_registry import (
+    CONNECTION_NETWORK_MAC,
+    DeviceEntryType,
+    DeviceInfo,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import (
@@ -104,6 +108,7 @@ class LinksysVelopMultiUseEntity(
 
         :returns: A configured DeviceInfo object or None if no info is available.
         """
+        mac: str | None = None
         target_type = self.entity_description.target_type
 
         if target_type == EntityType.MESH:
@@ -122,8 +127,16 @@ class LinksysVelopMultiUseEntity(
                 CONF_UI_PLACEHOLDER_DEVICE_ID
             )
             is_placeholder = self.entity_context.unique_id == placeholder_id
-
             if isinstance(target, DeviceEntity) or target is None:
+                if target is not None:
+                    mac = next(
+                        (
+                            adi.mac
+                            for adi in target.adapter_info.value
+                            if target.adapter_info.value is not None
+                        ),
+                        None,
+                    )
                 device_info = {
                     "identifiers": {(DOMAIN, str(self.entity_context.unique_id))},
                     "manufacturer": (
@@ -143,6 +156,14 @@ class LinksysVelopMultiUseEntity(
                     ),
                 }
             elif isinstance(target, NodeEntity) and target.serial is not None:
+                mac = next(
+                    (
+                        adi.mac
+                        for adi in target.adapter_info.value
+                        if target.adapter_info.value is not None and adi.primary
+                    ),
+                    None,
+                )
                 device_info = {
                     "hw_version": str(target.hardware_version),
                     "identifiers": {(DOMAIN, str(target.serial))},
@@ -169,6 +190,10 @@ class LinksysVelopMultiUseEntity(
                 return None
         else:
             return None
+
+        # add MAC connections
+        if mac is not None:
+            device_info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
 
         return DeviceInfo(**device_info)
 
