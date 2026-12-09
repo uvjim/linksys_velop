@@ -22,10 +22,8 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.issue_registry import IssueSeverity
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pyvelop.exceptions import (
     MeshAdminAccountLocked,
@@ -50,8 +48,6 @@ from .const import (
     DEF_EVENTS_OPTIONS,
     DEF_EVENTS_WAIT_IP,
     DOMAIN,
-    ISSUE_MISSING_DEVICE_TRACKER,
-    ISSUE_MISSING_UI_DEVICE,
     EventSubTypes,
 )
 from .exceptions import (
@@ -61,6 +57,7 @@ from .exceptions import (
 )
 from .helpers import generate_unique_id, get_registry_device
 from .logger import Logger
+from .repairs import create_missing_ui_issue, create_tracker_issue
 
 # endregion
 
@@ -229,49 +226,6 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
         # add a listener for the listeners
         config_entry.async_on_unload(self.async_add_listener(self._process_listeners))
 
-    def _create_missing_ui_issue(self, device: DeviceEntry, ui_id: str) -> None:
-        """Create a Home Assistant issue for a missing UI device.
-
-        :param device: `DeviceEntry` from the HA registry.
-        :param ui_id: ID of the device from the mesh.
-        """
-        name = device.name_by_user or device.name
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            f"{ISSUE_MISSING_UI_DEVICE}::{ui_id}",
-            data={
-                "config_entry": self.config_entry.entry_id,
-                "device_name": name,
-                "velop_id": ui_id,
-            },
-            is_fixable=True,
-            is_persistent=False,
-            severity=IssueSeverity.WARNING,
-            translation_key=ISSUE_MISSING_UI_DEVICE,
-            translation_placeholders={"device_name": str(name)},
-        )
-
-    def _create_tracker_issue(self, entity: er.RegistryEntry, tracker_id: str):
-        """Create a Home Assistant issue for a missing device tracker."""
-        name = entity.name or entity.original_name or ""
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            ISSUE_MISSING_DEVICE_TRACKER,
-            data={
-                "config_entry": self.config_entry.entry_id,
-                "device_id": entity.entity_id,
-                "device_name": name,
-                "velop_id": tracker_id,
-            },
-            is_fixable=True,
-            is_persistent=False,
-            severity=IssueSeverity.ERROR,
-            translation_key=ISSUE_MISSING_DEVICE_TRACKER,
-            translation_placeholders={"device_name": name},
-        )
-
     def _dispatch_new_entities(
         self,
         mesh_data: MeshSnapshot,
@@ -375,7 +329,9 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
             )
 
             if entity:
-                self._create_tracker_issue(entity, tracker_id)
+                create_tracker_issue(
+                    self.hass, self.config_entry, entity, tracker_id
+                )
             else:
                 remove_tracker_from_options(self.hass, self.config_entry, tracker_id)
 
@@ -530,7 +486,9 @@ class LinksysVelopDataUpdateCoordinatorMultiUse(LinksysVelopDataUpdateCoordinato
             # device is missing from current mesh data
             elif ui_id not in current_devices:
                 if dr_ui_device:
-                    self._create_missing_ui_issue(dr_ui_device, ui_id)
+                    create_missing_ui_issue(
+                        self.hass, self.config_entry, dr_ui_device, ui_id
+                    )
                 else:
                     remove_ui_device_from_options(self.hass, self.config_entry, ui_id)
 
