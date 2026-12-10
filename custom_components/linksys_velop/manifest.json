@@ -16,7 +16,7 @@
     "pyvelop"
   ],
   "requirements": [
-    "pyvelop==2026.11.1"
+    "pyvelop==2026.12.1"
   ],
   "ssdp": [
     {
