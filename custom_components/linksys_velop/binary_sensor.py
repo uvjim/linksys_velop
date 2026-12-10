@@ -23,7 +23,6 @@ from pyvelop.mesh_entity import AdapterInfo, DeviceEntity, NodeAdapterInfo, Node
 from .const import CONF_UI_DEVICES
 from .coordinator import (
     BlockingTasks,
-    CoordinatorTimers,
     LinksysVelopConfigEntry,
     LinksysVelopDataUpdateCoordinatorMultiUse,
 )
@@ -33,6 +32,7 @@ from .entities import (
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
 )
+from .entity_setup import setup_entity_platform
 from .helpers import generate_unique_id, remove_velop_entity_from_registry
 from .logger import Logger
 
@@ -588,13 +588,12 @@ async def async_setup_entry(
     )
     known_nodes: set[str] = set()
 
-    _remove_stale_entities(coordinator)
-    create_static_entities(coordinator, async_add_entities)
-    create_node_entities(coordinator, known_nodes, async_add_entities)
-
-    config_entry.async_on_unload(
-        config_entry.runtime_data.coordinator.add_listener_for_timer_type(
-            CoordinatorTimers.MESH,
-            lambda: create_node_entities(coordinator, known_nodes, async_add_entities),
-        )
+    setup_entity_platform(
+        config_entry,
+        async_add_entities,
+        remove_stale_entities=_remove_stale_entities,
+        create_static_entities=create_static_entities,
+        create_node_entities=lambda: create_node_entities(
+            coordinator, known_nodes, async_add_entities
+        ),
     )

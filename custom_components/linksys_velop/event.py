@@ -16,7 +16,6 @@ from pyvelop.mesh_entity import DeviceEntity, NodeEntity
 
 from .const import DOMAIN, EventSubTypes
 from .coordinator import (
-    CoordinatorTimers,
     LinksysVelopConfigEntry,
     LinksysVelopDataUpdateCoordinatorMultiUse,
 )
@@ -26,6 +25,7 @@ from .entities import (
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
 )
+from .entity_setup import setup_entity_platform
 from .helpers import remove_velop_entity_from_registry
 from .logger import Logger
 
@@ -146,20 +146,6 @@ class LinksysVelopEventMultiUseEntity(
 type LinksysVelopEventCoordinatorEntity = LinksysVelopEventMultiUseEntity
 
 
-def _init_device_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopEventMultiUseEntity, ...]:
-    """Describe the entities that target devices.
-
-    :param coordinator: The coordinator providing the runtime data.
-    :return: A tuple of device-targeted entities.
-    """
-
-    ret: tuple[LinksysVelopEventMultiUseEntity, ...] = ()
-
-    return ret
-
-
 def _init_mesh_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
 ) -> tuple[LinksysVelopEventMultiUseEntity, ...]:
@@ -194,19 +180,6 @@ def _init_mesh_entities(
     )
 
 
-def _init_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopEventMultiUseEntity, ...]:
-    """Describe the entities that target nodes.
-
-    :param coordinator: The coordinator providing the runtime data.
-    :return: A tuple of node-targeted entities.
-    """
-    ret: tuple[LinksysVelopEventMultiUseEntity, ...] = ()
-
-    return ret
-
-
 def _remove_stale_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
 ) -> None:
@@ -226,26 +199,6 @@ def _remove_stale_entities(
         )
 
 
-def create_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the node entities.
-
-    This is in a separate function because new nodes can be added to the mesh whilst the integration is running.
-
-    :param coordinator: The data update coordinator.
-    :param async_add_entities: Callback to add entities to Home Assistant.
-    """
-
-    entities_to_add: tuple[LinksysVelopEventMultiUseEntity, ...] = _init_node_entities(
-        coordinator
-    )
-
-    if entities_to_add:
-        async_add_entities(entities_to_add)
-
-
 def create_static_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
     async_add_entities: AddEntitiesCallback,
@@ -256,9 +209,7 @@ def create_static_entities(
     :param async_add_entities: Callback to add entities to Home Assistant.
     """
 
-    entities_to_add: tuple[LinksysVelopEventMultiUseEntity, ...] = (
-        _init_device_entities(coordinator) + _init_mesh_entities(coordinator)
-    )
+    entities_to_add = _init_mesh_entities(coordinator)
 
     if entities_to_add:
         async_add_entities(entities_to_add)
@@ -276,15 +227,9 @@ async def async_setup_entry(
     :param async_add_entities: Callback to add entities to Home Assistant.
     """
 
-    coordinator = config_entry.runtime_data.coordinator
-
-    _remove_stale_entities(coordinator)
-    create_static_entities(coordinator, async_add_entities)
-    create_node_entities(coordinator, async_add_entities)
-
-    config_entry.async_on_unload(
-        config_entry.runtime_data.coordinator.add_listener_for_timer_type(
-            CoordinatorTimers.MESH,
-            lambda: create_node_entities(coordinator, async_add_entities),
-        )
+    setup_entity_platform(
+        config_entry,
+        async_add_entities,
+        remove_stale_entities=_remove_stale_entities,
+        create_static_entities=create_static_entities,
     )
