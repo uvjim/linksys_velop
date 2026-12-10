@@ -2,6 +2,7 @@
 
 # region #-- imports --#
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from typing import Any, override
@@ -61,6 +62,7 @@ class LinksysVelopEntityContext:
 class LinksysVelopEntityDescription(EntityDescription):
     """Describes Velop switch entity."""
 
+    availability_fn: Callable[[TargetEntityType], bool] | None = None
     name: str = field()
     requires_device_online: bool = False
     requires_wireless_device: bool = False
@@ -305,4 +307,6 @@ class LinksysVelopMultiUseEntity(
             if not is_wireless:
                 return False
 
-        return True
+        # apply any extra availability rule defined for this entity
+        availability_fn = self.entity_description.availability_fn
+        return availability_fn is None or availability_fn(target)
