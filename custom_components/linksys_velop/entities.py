@@ -17,7 +17,7 @@ from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
 )
 from pyvelop.mesh import MeshSnapshot
-from pyvelop.mesh_entity import DeviceEntity, NodeEntity, NodeType
+from pyvelop.mesh_entity import ConnectionType, DeviceEntity, NodeEntity, NodeType
 
 from .const import (
     CONF_UI_PLACEHOLDER_DEVICE_ID,
@@ -62,6 +62,8 @@ class LinksysVelopEntityDescription(EntityDescription):
     """Describes Velop switch entity."""
 
     name: str = field()
+    requires_device_online: bool = False
+    requires_wireless_device: bool = False
     target_type: EntityType
 
 
@@ -268,3 +270,39 @@ class LinksysVelopMultiUseEntity(
         """
 
         self.entity_context.data.update({"velop": {"id": velop_id}})
+
+    @property
+    @override
+    def available(self) -> bool:
+        # if the coordinator's latest update failed, this entity is unavailable
+        if not super().available:
+            return False
+
+        target: TargetEntityType = self._get_target()
+
+        if not isinstance(target, (DeviceEntity, NodeEntity)):
+            return True
+
+        # some values are only reliable when the target is online
+        if self.entity_description.requires_device_online and not target.status.value:
+            return False
+
+        # some values only apply to wireless targets
+        if self.entity_description.requires_wireless_device:
+            if isinstance(target, NodeEntity):
+                backhaul = target.backhaul.value
+                is_wireless = (
+                    backhaul is not None
+                    and backhaul.connection == ConnectionType.WIRELESS
+                )
+            else:  # DeviceEntity
+                adapters = target.adapter_info.value
+                adapter = next(iter(adapters), None)
+                is_wireless = (
+                    adapter is not None and adapter.type == ConnectionType.WIRELESS
+                )
+
+            if not is_wireless:
+                return False
+
+        return True
