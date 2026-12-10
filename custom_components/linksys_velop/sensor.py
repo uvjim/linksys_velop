@@ -388,6 +388,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     ),
                     key="",
                     name="Connected Devices",
+                    requires_device_online=True,
                     state_class=SensorStateClass.MEASUREMENT,
                     target_type=EntityType.NODE,
                     translation_key="connected_devices",
@@ -509,6 +510,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     entity_registry_enabled_default=False,
                     key="",
                     name="Last Update Check",
+                    requires_device_online=True,
                     target_type=EntityType.NODE,
                     translation_key="last_update_check",
                     value_fn=lambda coordinator, target: (
@@ -786,6 +788,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     key="",
                     name="Type",
                     options=[member.value for member in NodeType],
+                    requires_device_online=True,
                     target_type=EntityType.NODE,
                     translation_key="node_type",
                     value_fn=lambda coordinator, target: (
@@ -809,6 +812,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     entity_category=EntityCategory.DIAGNOSTIC,
                     key="last_reboot",
                     name="Last Reboot",
+                    requires_device_online=True,
                     target_type=EntityType.NODE,
                     translation_key="node_last_reboot",
                 ),
@@ -1059,6 +1063,7 @@ def _init_node_entities(
                         key="",
                         name=f"{port.kind} Port {port.index}",
                         native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+                        requires_device_online=True,
                         target_type=EntityType.NODE,
                         translation_key="ethernet_port_info",
                         translation_placeholders={
@@ -1082,6 +1087,7 @@ def _init_node_entities(
                         entity_registry_enabled_default=False,
                         key="",
                         name="Backhaul Last Checked",
+                        requires_device_online=True,
                         target_type=EntityType.NODE,
                         translation_key="backhaul_last_checked",
                         value_fn=lambda coordinator, target: (
@@ -1096,6 +1102,7 @@ def _init_node_entities(
                         key="",
                         name="Backhaul Speed",
                         native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+                        requires_device_online=True,
                         suggested_display_precision=2,
                         target_type=EntityType.NODE,
                         translation_key="backhaul_speed",
@@ -1111,6 +1118,7 @@ def _init_node_entities(
                         key="",
                         name="Backhaul Type",
                         options=[v.lower() for v in ConnectionType],
+                        requires_device_online=True,
                         target_type=EntityType.NODE,
                         translation_key="backhaul_connection_type",
                         value_fn=lambda coordinator, target: (
@@ -1134,6 +1142,7 @@ def _init_node_entities(
                         },
                         key="parent_name",
                         name="Parent",
+                        requires_device_online=True,
                         target_type=EntityType.NODE,
                         translation_key="parent_name",
                     ),
@@ -1142,7 +1151,7 @@ def _init_node_entities(
 
             if (
                 node.backhaul.value is not None
-                and node.backhaul.connection == ConnectionType.WIRELESS
+                and node.backhaul.connection != ConnectionType.WIRED
             ):
                 node_descriptions.extend(
                     (
@@ -1152,6 +1161,7 @@ def _init_node_entities(
                             key="",
                             name="Backhaul Friendly Signal Strength",
                             options=[v.lower() for v in SignalStrength],
+                            requires_device_online=True,
                             target_type=EntityType.NODE,
                             translation_key="backhaul_friendly_signal_strength",
                             value_fn=lambda coordinator, target: (
@@ -1170,6 +1180,7 @@ def _init_node_entities(
                             key="",
                             name="Backhaul Signal Strength",
                             native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+                            requires_device_online=True,
                             target_type=EntityType.NODE,
                             translation_key="backhaul_signal_strength",
                             value_fn=lambda coordinator, target: (

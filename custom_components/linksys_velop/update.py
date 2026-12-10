@@ -184,6 +184,7 @@ def _init_node_entities(
                     if prefix
                     else None
                 ),
+                requires_device_online=True,
                 target_type=EntityType.NODE,
                 translation_key="update",
             ),
