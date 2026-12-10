@@ -436,6 +436,7 @@ def _init_node_entities(
                     key="",
                     name="Reboot",
                     translation_key="reboot",
+                    requires_device_online=True,
                     target_type=EntityType.NODE,
                     press_fn=async_restart_node,
                 ),
