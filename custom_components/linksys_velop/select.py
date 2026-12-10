@@ -365,6 +365,21 @@ def _init_device_entities(
     for device_id in config_entry.options.get(CONF_UI_DEVICES, []):
         device_descriptions = descriptions
 
+        device_descriptions += (
+            LinksysVelopSelectEntityDescription(
+                entity_category=EntityCategory.CONFIG,
+                key="ui_type",
+                name="Icon",
+                options_fn=lambda mesh: get_device_icon_options(
+                    coordinator.hass, "ui_type"
+                ),
+                pic_fn=get_device_icon,
+                set_fn=async_update_device_icon,
+                target_type=EntityType.DEVICE,
+                translation_key="ui_type",
+            ),
+        )
+
         if device_id == placeholder_device_id:
             device_descriptions += (
                 LinksysVelopSelectEntityDescription(
@@ -380,18 +395,6 @@ def _init_device_entities(
                     value_fn=lambda mesh, uid: get_placeholder_device_options(
                         coordinator
                     ).get(uid),
-                ),
-                LinksysVelopSelectEntityDescription(
-                    entity_category=EntityCategory.CONFIG,
-                    key="ui_type",
-                    name="Icon",
-                    options_fn=lambda mesh: get_device_icon_options(
-                        coordinator.hass, "ui_type"
-                    ),
-                    pic_fn=get_device_icon,
-                    set_fn=async_update_device_icon,
-                    target_type=EntityType.DEVICE,
-                    translation_key="ui_type",
                 ),
             )
 
