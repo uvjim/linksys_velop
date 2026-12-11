@@ -1,10 +1,17 @@
 {
   "domain": "linksys_velop",
   "name": "Linksys Velop",
+  "categories": [
+    "computers_network",
+    "computers_network.routers_network"
+  ],
   "codeowners": [
     "@uvjim"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "dependencies": [
     "ssdp"
   ],
