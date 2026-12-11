@@ -139,11 +139,6 @@ async def async_cleanup_device_registry(
     """
     new_data = {**config_entry.data}
 
-    # remove UI devices
-    for ui_device in new_data.get(CONF_UI_DEVICES_TO_REMOVE, []):
-        remove_velop_device_from_registry(hass, ui_device, config_entry.entry_id)
-    new_data[CONF_UI_DEVICES_TO_REMOVE] = []
-
     # remove device trackers
     connections = set()
     mesh_device = get_mesh_device_for_config_entry(hass, config_entry)
@@ -176,6 +171,12 @@ async def async_cleanup_device_registry(
         dr.async_get(hass).async_update_device(
             mesh_device.id, new_connections=connections
         )
+
+    # remove UI devices after updating the mesh connections. A UI device may
+    # already have been merged into the Mesh registry entry by a MAC collision.
+    for ui_device in new_data.get(CONF_UI_DEVICES_TO_REMOVE, []):
+        remove_velop_device_from_registry(hass, ui_device, config_entry.entry_id)
+    new_data[CONF_UI_DEVICES_TO_REMOVE] = []
 
     new_data[CONF_DEVICE_TRACKERS_TO_REMOVE] = []
     return new_data
@@ -334,13 +335,14 @@ async def async_setup_entry(
     await coordinator.async_config_entry_first_refresh()
     create_or_clear_tracker_ui_device_conflict_issues(hass, config_entry)
 
+    # Apply pending removals before entities are registered. In particular,
+    # clear tracker MAC connections before a resolved UI device is set up.
+    updated_data = await async_cleanup_device_registry(hass, config_entry)
+    hass.config_entries.async_update_entry(config_entry, data=updated_data)
+
     # setup platforms
     _LOGGER.debug("setting up platforms: %s", list(map(str, _PLATFORMS)))
     await hass.config_entries.async_forward_entry_setups(config_entry, _PLATFORMS)
-
-    # handle registry cleanup and update config entry data
-    updated_data = await async_cleanup_device_registry(hass, config_entry)
-    hass.config_entries.async_update_entry(config_entry, data=updated_data)
 
     return True
 
