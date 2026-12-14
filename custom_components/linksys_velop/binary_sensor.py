@@ -20,7 +20,7 @@ from pyvelop.mesh import MeshSnapshot
 from pyvelop.mesh_attribute import MeshAttribute
 from pyvelop.mesh_entity import AdapterInfo, DeviceEntity, NodeAdapterInfo, NodeEntity
 
-from .const import CONF_UI_DEVICES
+from .const import CONF_UI_DEVICES, CONF_UI_PLACEHOLDER_DEVICE_ID
 from .coordinator import (
     BlockingTasks,
     LinksysVelopConfigEntry,
@@ -31,6 +31,8 @@ from .entities import (
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
+    has_wireless_device_adapter,
+    should_create_entity,
 )
 from .entity_setup import setup_entity_platform
 from .helpers import generate_unique_id, remove_velop_entity_from_registry
@@ -103,6 +105,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopBinarySensorEntityDescription, ...]] = 
         {
             "adapter_info": (
                 LinksysVelopBinarySensorEntityDescription(
+                    create_predicate=has_wireless_device_adapter,
                     entity_category=EntityCategory.DIAGNOSTIC,
                     key="",
                     name="Guest Network",
@@ -342,30 +345,57 @@ type LinksysVelopBinarySensorCoordinatorEntity = LinksysVelopBinarySensorMultiUs
 def _init_device_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
 ) -> tuple[LinksysVelopBinarySensorCoordinatorEntity, ...]:
-    """Describe the entities that target devices.
+    """Create entities that target specific devices.
 
     :param coordinator: The data update coordinator.
     :return: A tuple of initialised device entities.
     """
-
     config_entry = coordinator.config_entry
-    descriptions = tuple(
+    device_ids = config_entry.options.get(CONF_UI_DEVICES, [])
+    placeholder_id = config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
+    mesh_data = coordinator.data.mesh
+
+    devices_by_id = (
+        {
+            device.unique_id.value: device
+            for device in mesh_data.devices
+            if device.unique_id.value is not None
+        }
+        if mesh_data is not None
+        else {}
+    )
+
+    descriptions = [
         entity
         for attr, entities in ENTITIES.items()
         if hasattr(DeviceEntity, attr)
         for entity in entities
         if entity.target_type is EntityType.DEVICE
-    )
+    ]
 
-    return tuple(
-        LinksysVelopBinarySensorMultiUseEntity(
-            entity_context=LinksysVelopEntityContext(unique_id=device_id),
-            coordinator=coordinator,
-            description=description,
+    entities: list[LinksysVelopBinarySensorCoordinatorEntity] = []
+
+    for device_id in device_ids:
+        target = devices_by_id.get(device_id)
+        device_descriptions = descriptions
+
+        if device_id != placeholder_id and target is not None:
+            device_descriptions = [
+                description
+                for description in descriptions
+                if should_create_entity(description, target)
+            ]
+
+        entities.extend(
+            LinksysVelopBinarySensorMultiUseEntity(
+                entity_context=LinksysVelopEntityContext(unique_id=device_id),
+                coordinator=coordinator,
+                description=description,
+            )
+            for description in device_descriptions
         )
-        for device_id in config_entry.options.get(CONF_UI_DEVICES, [])
-        for description in descriptions
-    )
+
+    return tuple(entities)
 
 
 def _init_mesh_entities(
