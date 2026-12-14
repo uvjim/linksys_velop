@@ -42,6 +42,8 @@ from .entities import (
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
     TargetEntityType,
+    is_secondary_node,
+    should_create_entity,
 )
 from .entity_setup import setup_entity_platform
 from .helpers import generate_unique_id, remove_velop_entity_from_registry
@@ -254,6 +256,18 @@ ENTITIES: Mapping[str, tuple[LinksysVelopButtonEntityDescription, ...]] = (
                     press_fn=async_delete_device,
                 ),
             ),
+            "REBOOT": (
+                LinksysVelopButtonEntityDescription(
+                    create_predicate=is_secondary_node,
+                    device_class=ButtonDeviceClass.RESTART,
+                    key="",
+                    name="Reboot",
+                    translation_key="reboot",
+                    requires_device_online=True,
+                    target_type=EntityType.NODE,
+                    press_fn=async_restart_node,
+                ),
+            ),
             "START_CHANNEL_SCAN": (
                 LinksysVelopButtonEntityDescription(
                     entity_registry_enabled_default=False,
@@ -425,36 +439,37 @@ def _init_node_entities(
         if node.unique_id.value is not None
     }
 
+    # retrieve all node targeted descriptions where the capability exists
+    mesh_capabilities: tuple[Mapping[str, Any], ...] = mesh_data.capabilities
+    candidate_descriptions: tuple[LinksysVelopButtonEntityDescription, ...] = tuple(
+        entity
+        for cap, entities in ENTITIES.items()
+        if has_capability(mesh_capabilities, cap)
+        for entity in entities
+        if entity.target_type == EntityType.NODE
+    )
+
     entities: list[LinksysVelopButtonCoordinatorEntity] = []
 
     for node_id in new_nodes:
         node = nodes_by_id[node_id]
+        node_descriptions = list(candidate_descriptions)
+
+        # establish the entity descriptions pertinent to the node
+        node_descriptions = [
+            description
+            for description in node_descriptions
+            if should_create_entity(description, node)
+        ]
+
         context = LinksysVelopEntityContext(unique_id=node_id)
-
-        descriptions: tuple[LinksysVelopButtonEntityDescription, ...] = ()
-
-        if node.type.value == NodeType.SECONDARY and has_capability(
-            mesh_data.capabilities, CAP_REBOOT
-        ):
-            descriptions = (
-                LinksysVelopButtonEntityDescription(
-                    device_class=ButtonDeviceClass.RESTART,
-                    key="",
-                    name="Reboot",
-                    translation_key="reboot",
-                    requires_device_online=True,
-                    target_type=EntityType.NODE,
-                    press_fn=async_restart_node,
-                ),
-            )
-
         entities.extend(
             LinksysVelopButtonMultiUseEntity(
                 entity_context=context,
                 coordinator=coordinator,
                 description=description,
             )
-            for description in descriptions
+            for description in node_descriptions
         )
 
     return tuple(entities)

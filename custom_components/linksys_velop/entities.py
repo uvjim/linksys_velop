@@ -64,6 +64,7 @@ class LinksysVelopEntityDescription(EntityDescription):
     """Describes Velop switch entity."""
 
     availability_fn: Callable[[TargetEntityType], bool] | None = None
+    create_predicate: Callable[[TargetEntityType], bool] | None = None
     name: str = field()
     requires_device_online: bool = False
     requires_wireless_device: bool = False
@@ -324,3 +325,43 @@ class LinksysVelopMultiUseEntity(
         # apply any extra availability rule defined for this entity
         availability_fn = self.entity_description.availability_fn
         return availability_fn is None or availability_fn(target)
+
+
+def has_wireless_device_adapter(target: TargetEntityType) -> bool:
+    if not isinstance(target, DeviceEntity):
+        return False
+
+    adapter = next(iter(target.adapter_info.value), None)
+    return adapter is not None and adapter.type == ConnectionType.WIRELESS
+
+
+def has_wireless_backhaul(target: TargetEntityType) -> bool:
+    return (
+        isinstance(target, NodeEntity)
+        and hasattr(target, "backhaul")
+        and target.backhaul.value is not None
+        and target.backhaul.connection != ConnectionType.WIRED
+    )
+
+
+def is_secondary_node(target: TargetEntityType) -> bool:
+    return isinstance(target, NodeEntity) and target.type == NodeType.SECONDARY
+
+
+def is_secondary_node_with_backhaul(target: TargetEntityType) -> bool:
+    return is_secondary_node(target) and hasattr(target, "backhaul")
+
+
+def is_secondary_node_with_potentially_wireless_backhaul(
+    target: TargetEntityType,
+) -> bool:
+    return is_secondary_node_with_backhaul(target) and has_wireless_backhaul(target)
+
+
+def should_create_entity(
+    description: LinksysVelopEntityDescription,
+    target: TargetEntityType,
+) -> bool:
+    return target is not None and (
+        description.create_predicate is None or description.create_predicate(target)
+    )

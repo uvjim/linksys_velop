@@ -53,6 +53,9 @@ from .entities import (
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
     TargetEntityType,
+    is_secondary_node_with_backhaul,
+    is_secondary_node_with_potentially_wireless_backhaul,
+    should_create_entity,
 )
 from .entity_setup import setup_entity_platform
 from .helpers import generate_unique_id, remove_velop_entity_from_registry
@@ -373,6 +376,111 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     value_fn=lambda coordinator, target: (
                         get_device_adapter_info(target, "rssi_dbm")
                         if isinstance(target, DeviceEntity)
+                        else None
+                    ),
+                ),
+            ),
+            "backhaul": (
+                LinksysVelopSensorEntityDescription(
+                    create_predicate=is_secondary_node_with_backhaul,
+                    device_class=SensorDeviceClass.TIMESTAMP,
+                    entity_category=EntityCategory.DIAGNOSTIC,
+                    entity_registry_enabled_default=False,
+                    key="",
+                    name="Backhaul Last Checked",
+                    requires_device_online=True,
+                    target_type=EntityType.NODE,
+                    translation_key="backhaul_last_checked",
+                    value_fn=lambda coordinator, target: (
+                        get_node_backhaul_info(target, "last_checked")
+                        if isinstance(target, NodeEntity)
+                        else None
+                    ),
+                ),
+                LinksysVelopSensorEntityDescription(
+                    create_predicate=is_secondary_node_with_backhaul,
+                    device_class=SensorDeviceClass.DATA_RATE,
+                    entity_category=EntityCategory.DIAGNOSTIC,
+                    key="",
+                    name="Backhaul Speed",
+                    native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+                    requires_device_online=True,
+                    suggested_display_precision=2,
+                    target_type=EntityType.NODE,
+                    translation_key="backhaul_speed",
+                    value_fn=lambda coordinator, target: (
+                        get_node_backhaul_info(target, "speed_mbps")
+                        if isinstance(target, NodeEntity)
+                        else None
+                    ),
+                ),
+                LinksysVelopSensorEntityDescription(
+                    create_predicate=is_secondary_node_with_backhaul,
+                    device_class=SensorDeviceClass.ENUM,
+                    entity_category=EntityCategory.DIAGNOSTIC,
+                    key="",
+                    name="Backhaul Type",
+                    options=[v.lower() for v in ConnectionType],
+                    requires_device_online=True,
+                    target_type=EntityType.NODE,
+                    translation_key="backhaul_connection_type",
+                    value_fn=lambda coordinator, target: (
+                        cast(
+                            ConnectionType,
+                            get_node_backhaul_info(target, "connection"),
+                        ).lower()
+                        if isinstance(target, NodeEntity)
+                        and get_node_backhaul_info(target, "connection")
+                        else None
+                    ),
+                ),
+                LinksysVelopSensorEntityDescription(
+                    create_predicate=is_secondary_node_with_backhaul,
+                    entity_category=EntityCategory.DIAGNOSTIC,
+                    esa_fn=lambda target: {
+                        "parent_ip": (
+                            target.parent_ip if isinstance(target, NodeEntity) else None
+                        )
+                    },
+                    key="parent_name",
+                    name="Parent",
+                    requires_device_online=True,
+                    target_type=EntityType.NODE,
+                    translation_key="parent_name",
+                ),
+                LinksysVelopSensorEntityDescription(
+                    create_predicate=is_secondary_node_with_potentially_wireless_backhaul,
+                    device_class=SensorDeviceClass.ENUM,
+                    entity_category=EntityCategory.DIAGNOSTIC,
+                    key="",
+                    name="Backhaul Friendly Signal Strength",
+                    options=[v.lower() for v in SignalStrength],
+                    requires_device_online=True,
+                    target_type=EntityType.NODE,
+                    translation_key="backhaul_friendly_signal_strength",
+                    value_fn=lambda coordinator, target: (
+                        cast(
+                            SignalStrength,
+                            get_node_backhaul_info(target, "signal_strength"),
+                        ).lower()
+                        if isinstance(target, NodeEntity)
+                        and get_node_backhaul_info(target, "signal_strength")
+                        else None
+                    ),
+                ),
+                LinksysVelopSensorEntityDescription(
+                    create_predicate=is_secondary_node_with_potentially_wireless_backhaul,
+                    entity_category=EntityCategory.DIAGNOSTIC,
+                    device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+                    key="",
+                    name="Backhaul Signal Strength",
+                    native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+                    requires_device_online=True,
+                    target_type=EntityType.NODE,
+                    translation_key="backhaul_signal_strength",
+                    value_fn=lambda coordinator, target: (
+                        get_node_backhaul_info(target, "rssi_dbm")
+                        if isinstance(target, NodeEntity)
                         else None
                     ),
                 ),
@@ -967,7 +1075,8 @@ def _init_node_entities(
     new_node_ids = set(nodes_by_id.keys()) - known_nodes
     known_nodes.update(new_node_ids)
 
-    base_descriptions = [
+    # retrieve all node targeted descriptions
+    candidate_descriptions = [
         entity
         for attr, entities in ENTITIES.items()
         if hasattr(NodeEntity, attr)
@@ -1043,9 +1152,10 @@ def _init_node_entities(
 
         return value_fn
 
+    # establish entity descriptions per node
     for node_id in new_node_ids:
         node = nodes_by_id[node_id]
-        node_descriptions = list(base_descriptions)
+        node_descriptions = list(candidate_descriptions)
 
         if hasattr(node, "ethernet_port_info"):
             node_descriptions.extend(
@@ -1078,119 +1188,12 @@ def _init_node_entities(
                 ]
             )
 
-        if node.type == NodeType.SECONDARY and hasattr(node, "backhaul"):
-            node_descriptions.extend(
-                (
-                    LinksysVelopSensorEntityDescription(
-                        device_class=SensorDeviceClass.TIMESTAMP,
-                        entity_category=EntityCategory.DIAGNOSTIC,
-                        entity_registry_enabled_default=False,
-                        key="",
-                        name="Backhaul Last Checked",
-                        requires_device_online=True,
-                        target_type=EntityType.NODE,
-                        translation_key="backhaul_last_checked",
-                        value_fn=lambda coordinator, target: (
-                            get_node_backhaul_info(target, "last_checked")
-                            if isinstance(target, NodeEntity)
-                            else None
-                        ),
-                    ),
-                    LinksysVelopSensorEntityDescription(
-                        device_class=SensorDeviceClass.DATA_RATE,
-                        entity_category=EntityCategory.DIAGNOSTIC,
-                        key="",
-                        name="Backhaul Speed",
-                        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
-                        requires_device_online=True,
-                        suggested_display_precision=2,
-                        target_type=EntityType.NODE,
-                        translation_key="backhaul_speed",
-                        value_fn=lambda coordinator, target: (
-                            get_node_backhaul_info(target, "speed_mbps")
-                            if isinstance(target, NodeEntity)
-                            else None
-                        ),
-                    ),
-                    LinksysVelopSensorEntityDescription(
-                        device_class=SensorDeviceClass.ENUM,
-                        entity_category=EntityCategory.DIAGNOSTIC,
-                        key="",
-                        name="Backhaul Type",
-                        options=[v.lower() for v in ConnectionType],
-                        requires_device_online=True,
-                        target_type=EntityType.NODE,
-                        translation_key="backhaul_connection_type",
-                        value_fn=lambda coordinator, target: (
-                            cast(
-                                ConnectionType,
-                                get_node_backhaul_info(target, "connection"),
-                            ).lower()
-                            if isinstance(target, NodeEntity)
-                            and get_node_backhaul_info(target, "connection")
-                            else None
-                        ),
-                    ),
-                    LinksysVelopSensorEntityDescription(
-                        entity_category=EntityCategory.DIAGNOSTIC,
-                        esa_fn=lambda target: {
-                            "parent_ip": (
-                                target.parent_ip
-                                if isinstance(target, NodeEntity)
-                                else None
-                            )
-                        },
-                        key="parent_name",
-                        name="Parent",
-                        requires_device_online=True,
-                        target_type=EntityType.NODE,
-                        translation_key="parent_name",
-                    ),
-                )
-            )
-
-            if (
-                node.backhaul.value is not None
-                and node.backhaul.connection != ConnectionType.WIRED
-            ):
-                node_descriptions.extend(
-                    (
-                        LinksysVelopSensorEntityDescription(
-                            device_class=SensorDeviceClass.ENUM,
-                            entity_category=EntityCategory.DIAGNOSTIC,
-                            key="",
-                            name="Backhaul Friendly Signal Strength",
-                            options=[v.lower() for v in SignalStrength],
-                            requires_device_online=True,
-                            target_type=EntityType.NODE,
-                            translation_key="backhaul_friendly_signal_strength",
-                            value_fn=lambda coordinator, target: (
-                                cast(
-                                    SignalStrength,
-                                    get_node_backhaul_info(target, "signal_strength"),
-                                ).lower()
-                                if isinstance(target, NodeEntity)
-                                and get_node_backhaul_info(target, "signal_strength")
-                                else None
-                            ),
-                        ),
-                        LinksysVelopSensorEntityDescription(
-                            entity_category=EntityCategory.DIAGNOSTIC,
-                            device_class=SensorDeviceClass.SIGNAL_STRENGTH,
-                            key="",
-                            name="Backhaul Signal Strength",
-                            native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
-                            requires_device_online=True,
-                            target_type=EntityType.NODE,
-                            translation_key="backhaul_signal_strength",
-                            value_fn=lambda coordinator, target: (
-                                get_node_backhaul_info(target, "rssi_dbm")
-                                if isinstance(target, NodeEntity)
-                                else None
-                            ),
-                        ),
-                    )
-                )
+        # establish the entity descriptions pertinent to the node
+        node_descriptions = [
+            description
+            for description in node_descriptions
+            if should_create_entity(description, node)
+        ]
 
         context = LinksysVelopEntityContext(unique_id=node_id)
         entities.extend(
