@@ -42,7 +42,7 @@ from pyvelop.mesh_entity import (
     SignalStrength,
 )
 
-from .const import CONF_NODE_IMAGES, CONF_UI_DEVICES
+from .const import CONF_NODE_IMAGES, CONF_UI_DEVICES, CONF_UI_PLACEHOLDER_DEVICE_ID
 from .coordinator import (
     LinksysVelopConfigEntry,
     LinksysVelopDataUpdateCoordinatorMultiUse,
@@ -53,6 +53,7 @@ from .entities import (
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
     TargetEntityType,
+    has_wireless_device_adapter,
     is_secondary_node_with_backhaul,
     is_secondary_node_with_potentially_wireless_backhaul,
     should_create_entity,
@@ -308,6 +309,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
         {
             "adapter_info": (
                 LinksysVelopSensorEntityDescription(
+                    create_predicate=has_wireless_device_adapter,
                     device_class=SensorDeviceClass.ENUM,
                     entity_category=EntityCategory.DIAGNOSTIC,
                     key="",
@@ -364,6 +366,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     ),
                 ),
                 LinksysVelopSensorEntityDescription(
+                    create_predicate=has_wireless_device_adapter,
                     device_class=SensorDeviceClass.SIGNAL_STRENGTH,
                     entity_category=EntityCategory.DIAGNOSTIC,
                     key="",
@@ -1002,6 +1005,18 @@ def _init_device_entities(
     """
     config_entry = coordinator.config_entry
     device_ids = config_entry.options.get(CONF_UI_DEVICES, [])
+    placeholder_id = config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
+    mesh_data = coordinator.data.mesh
+
+    devices_by_id = (
+        {
+            device.unique_id.value: device
+            for device in mesh_data.devices
+            if device.unique_id.value is not None
+        }
+        if mesh_data is not None
+        else {}
+    )
 
     descriptions = [
         entity
@@ -1011,15 +1026,29 @@ def _init_device_entities(
         if entity.target_type is EntityType.DEVICE
     ]
 
-    return tuple(
-        LinksysVelopSensorMultiUseEntity(
-            entity_context=LinksysVelopEntityContext(unique_id=device_id),
-            coordinator=coordinator,
-            description=description,
+    entities: list[LinksysVelopSensorCoordinatorEntity] = []
+
+    for device_id in device_ids:
+        target = devices_by_id.get(device_id)
+        device_descriptions = descriptions
+
+        if device_id != placeholder_id and target is not None:
+            device_descriptions = [
+                description
+                for description in descriptions
+                if should_create_entity(description, target)
+            ]
+
+        entities.extend(
+            LinksysVelopSensorMultiUseEntity(
+                entity_context=LinksysVelopEntityContext(unique_id=device_id),
+                coordinator=coordinator,
+                description=description,
+            )
+            for description in device_descriptions
         )
-        for device_id in device_ids
-        for description in descriptions
-    )
+
+    return tuple(entities)
 
 
 def _init_mesh_entities(
