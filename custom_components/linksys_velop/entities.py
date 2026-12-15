@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from typing import Any, override
@@ -22,6 +22,7 @@ from pyvelop.mesh_entity import ConnectionType, DeviceEntity, NodeEntity, NodeTy
 
 from .const import (
     CONF_DEVICE_TRACKERS,
+    CONF_NODE_IMAGES,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DEF_PLACEHOLDER_DEVICE_NAME,
     DOMAIN,
@@ -49,6 +50,15 @@ class EntityType(StrEnum):
     DEVICE = auto()
     MESH = auto()
     NODE = auto()
+
+
+@dataclass
+class EntityPlan[DescriptionT: LinksysVelopEntityDescription]:
+    """Describe the entities to create and remove for a platform."""
+
+    platform: str
+    create: list[tuple[str, DescriptionT]] = field(default_factory=list)
+    remove: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -325,6 +335,85 @@ class LinksysVelopMultiUseEntity(
         # apply any extra availability rule defined for this entity
         availability_fn = self.entity_description.availability_fn
         return availability_fn is None or availability_fn(target)
+
+
+def build_entity_plan[DescriptionT: LinksysVelopEntityDescription](
+    *,
+    platform: str,
+    target_id: str,
+    scope: EntityType,
+    descriptions: Mapping[str, tuple[DescriptionT, ...]],
+    is_supported: Callable[[str], bool],
+    can_create: Callable[[DescriptionT], bool],
+) -> EntityPlan[DescriptionT]:
+    """Plan entities for one mesh, device or node.
+
+    :param platform: The platform the planned entities belong to.
+    :param target_id: The ID of the mesh, device or node.
+    :param scope: The kind of target being planned.
+    :param descriptions: Entity descriptions grouped by attribute or capability.
+    :param is_supported: Check whether an attribute or capability is supported.
+    :param can_create: Check whether a supported entity should be created.
+    :returns: The entities to create and unique IDs to remove.
+    """
+    plan = EntityPlan[DescriptionT](platform=platform)
+
+    for key, candidates in descriptions.items():
+        scoped = [desc for desc in candidates if desc.target_type is scope]
+        if not scoped:
+            continue
+
+        supported = is_supported(key)
+
+        for description in scoped:
+            if supported and can_create(description):
+                plan.create.append((target_id, description))
+            else:
+                plan.remove.add(generate_unique_id(target_id, description.name))
+
+    return plan
+
+
+def combine_entity_plans[DescriptionT: LinksysVelopEntityDescription](
+    *plans: EntityPlan[DescriptionT],
+    platform: str,
+) -> EntityPlan[DescriptionT]:
+    """Combine plans for one platform.
+
+    :param plans: The plans to combine.
+    :param platform: The platform the plans must belong to.
+    :returns: A new combined plan.
+    :raises ValueError: If a plan belongs to another platform.
+    """
+    combined = EntityPlan[DescriptionT](platform=platform)
+
+    for plan in plans:
+        if plan.platform != platform:
+            raise ValueError(f"Expected {platform} plan, got {plan.platform}")
+
+        combined.create.extend(plan.create)
+        combined.remove.update(plan.remove)
+
+    return combined
+
+
+def get_node_picture(
+    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse, target: TargetEntityType
+) -> str | None:
+    """Retrieve the path to the icon to show for a node.
+
+    :param coordinator: The data update coordinator.
+    :param target: The mesh entity to retrieve the icon for.
+    :returns: The path to the icon, or None if unavailable.
+    """
+    if not isinstance(target, NodeEntity):
+        return None
+
+    prefix: str = coordinator.config_entry.options.get(CONF_NODE_IMAGES, "")
+    if not prefix:
+        return None
+
+    return f"{prefix.rstrip('/').strip()}/{target.model}.png"
 
 
 def has_wireless_device_adapter(target: TargetEntityType) -> bool:

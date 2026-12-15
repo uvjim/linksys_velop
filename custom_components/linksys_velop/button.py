@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyvelop.mesh import SpeedtestResult
-from pyvelop.mesh_entity import DeviceEntity, NodeEntity, NodeType
+from pyvelop.mesh_entity import DeviceEntity, NodeEntity
 
 from .const import (
     CONF_ALLOW_MESH_REBOOT,
@@ -37,16 +37,18 @@ from .coordinator import (
     LinksysVelopDataUpdateCoordinatorMultiUse,
 )
 from .entities import (
+    EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
     TargetEntityType,
+    build_entity_plan,
+    combine_entity_plans,
     is_secondary_node,
     should_create_entity,
 )
-from .entity_setup import setup_entity_platform
-from .helpers import generate_unique_id, remove_velop_entity_from_registry
+from .entity_setup import PlannedEntityPlatform, setup_entity_platform
 from .logger import Logger
 
 # endregion
@@ -323,237 +325,124 @@ class LinksysVelopButtonMultiUseEntity(
 type LinksysVelopButtonCoordinatorEntity = LinksysVelopButtonMultiUseEntity
 
 
-def _init_device_entities(
+def _plan_static_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopButtonCoordinatorEntity, ...]:
-    """Create entities that target specific devices.
+) -> EntityPlan[LinksysVelopButtonEntityDescription]:
+    """Plan device and mesh buttons.
 
     :param coordinator: The data update coordinator.
-    :return: A tuple of initialised device entities.
+    :returns: The buttons to create and remove.
     """
-
-    config_entry = coordinator.config_entry
-    device_ids = config_entry.options.get(CONF_UI_DEVICES, [])
-
-    descriptions = tuple(
-        entity
-        for entities in ENTITIES.values()
-        for entity in entities
-        if entity.target_type == EntityType.DEVICE
-    )
-
-    return tuple(
-        LinksysVelopButtonMultiUseEntity(
-            entity_context=LinksysVelopEntityContext(unique_id=device_id),
-            coordinator=coordinator,
-            description=description,
+    config = coordinator.config_entry
+    mesh = coordinator.data.mesh
+    plans = [
+        build_entity_plan(
+            platform=ENTITY_DOMAIN,
+            target_id=device_id,
+            scope=EntityType.DEVICE,
+            descriptions=ENTITIES,
+            is_supported=lambda capability: True,
+            can_create=lambda description: True,
         )
-        for device_id in device_ids
-        for description in descriptions
-    )
-
-
-def _init_mesh_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopButtonCoordinatorEntity, ...]:
-    """Describe the entities that target the mesh.
-
-    :param coordinator: The data update coordinator.
-    :return: A tuple of initialised device entities.
-    """
-
-    ret: tuple[LinksysVelopButtonCoordinatorEntity, ...] = ()
-    config_entry = coordinator.config_entry
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return ret
-
-    context: LinksysVelopEntityContext = LinksysVelopEntityContext(
-        unique_id=config_entry.entry_id
-    )
-    mesh_capabilities: tuple[Mapping[str, Any], ...] = mesh_data.capabilities
-    descriptions: tuple[LinksysVelopButtonEntityDescription, ...] = tuple(
-        entity
-        for cap, entities in ENTITIES.items()
-        if has_capability(mesh_capabilities, cap)
-        for entity in entities
-        if entity.target_type == EntityType.MESH
-    )
-
-    if config_entry.options.get(
-        CONF_ALLOW_MESH_REBOOT, DEF_ALLOW_MESH_REBOOT
-    ) and has_capability(mesh_capabilities, CAP_REBOOT):
-        descriptions = descriptions + (
-            LinksysVelopButtonEntityDescription(
-                device_class=ButtonDeviceClass.RESTART,
-                key="",
-                name="Reboot the Whole Mesh",
-                translation_key="reboot_mesh",
-                target_type=EntityType.MESH,
-                press_fn=async_restart_primary_node,
-            ),
-        )
-
-    return tuple(
-        LinksysVelopButtonMultiUseEntity(
-            entity_context=context,
-            coordinator=coordinator,
-            description=description,
-        )
-        for description in descriptions
-    )
-
-    return ret
-
-
-def _init_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-) -> tuple[LinksysVelopButtonCoordinatorEntity, ...]:
-    """Describe the entities that target nodes.
-
-    :param coordinator: The coordinator providing the runtime data.
-    :param known_nodes: A set of node IDs that have already been initialised.
-    :return: A tuple of node-targeted update entities.
-    """
-
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return ()
-
-    current_nodes = {
-        node.unique_id.value
-        for node in mesh_data.nodes
-        if node.unique_id.value is not None
-    }
-    new_nodes = current_nodes - known_nodes
-
-    if not new_nodes:
-        return ()
-
-    known_nodes.update(new_nodes)
-
-    nodes_by_id = {
-        node.unique_id.value: node
-        for node in mesh_data.nodes
-        if node.unique_id.value is not None
-    }
-
-    # retrieve all node targeted descriptions where the capability exists
-    mesh_capabilities: tuple[Mapping[str, Any], ...] = mesh_data.capabilities
-    candidate_descriptions: tuple[LinksysVelopButtonEntityDescription, ...] = tuple(
-        entity
-        for cap, entities in ENTITIES.items()
-        if has_capability(mesh_capabilities, cap)
-        for entity in entities
-        if entity.target_type == EntityType.NODE
-    )
-
-    entities: list[LinksysVelopButtonCoordinatorEntity] = []
-
-    for node_id in new_nodes:
-        node = nodes_by_id[node_id]
-        node_descriptions = list(candidate_descriptions)
-
-        # establish the entity descriptions pertinent to the node
-        node_descriptions = [
-            description
-            for description in node_descriptions
-            if should_create_entity(description, node)
-        ]
-
-        context = LinksysVelopEntityContext(unique_id=node_id)
-        entities.extend(
-            LinksysVelopButtonMultiUseEntity(
-                entity_context=context,
-                coordinator=coordinator,
-                description=description,
+        for device_id in config.options.get(CONF_UI_DEVICES, [])
+    ]
+    if mesh is not None:
+        capabilities = mesh.capabilities
+        plans.append(
+            build_entity_plan(
+                platform=ENTITY_DOMAIN,
+                target_id=config.entry_id,
+                scope=EntityType.MESH,
+                descriptions=ENTITIES,
+                is_supported=lambda capability: has_capability(
+                    capabilities, capability
+                ),
+                can_create=lambda description: True,
             )
-            for description in node_descriptions
         )
+        reboot = LinksysVelopButtonEntityDescription(
+            device_class=ButtonDeviceClass.RESTART,
+            key="",
+            name="Reboot the Whole Mesh",
+            translation_key="reboot_mesh",
+            target_type=EntityType.MESH,
+            press_fn=async_restart_primary_node,
+        )
+        plans.append(
+            build_entity_plan(
+                platform=ENTITY_DOMAIN,
+                target_id=config.entry_id,
+                scope=EntityType.MESH,
+                descriptions={CAP_REBOOT: (reboot,)},
+                is_supported=lambda capability: has_capability(
+                    capabilities, capability
+                ),
+                can_create=lambda description: config.options.get(
+                    CONF_ALLOW_MESH_REBOOT, DEF_ALLOW_MESH_REBOOT
+                ),
+            )
+        )
+    return combine_entity_plans(*plans, platform=ENTITY_DOMAIN)
 
-    return tuple(entities)
 
-
-def _remove_stale_entities(
+def _plan_node_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> None:
-    """Remove entities that are no longer required.
+    node_ids: set[str],
+) -> EntityPlan[LinksysVelopButtonEntityDescription]:
+    """Plan buttons for the selected nodes.
 
-    :param coordinator: The coordinator providing the runtime data.
+    :param coordinator: The data update coordinator.
+    :param node_ids: The node IDs to plan.
+    :returns: The buttons to create and remove.
     """
-
-    config_entry = coordinator.config_entry
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return
-
-    capabilities = mesh_data.capabilities
-    can_reboot = has_capability(capabilities, CAP_REBOOT)
-
-    entities_to_remove = {
-        generate_unique_id(config_entry.entry_id, entity.name)
-        for cap, entities in ENTITIES.items()
-        if not has_capability(capabilities, cap)
-        for entity in entities
-        if entity.target_type == EntityType.MESH
+    mesh = coordinator.data.mesh
+    if mesh is None:
+        return EntityPlan(platform=ENTITY_DOMAIN)
+    capabilities = mesh.capabilities
+    nodes = {
+        node.unique_id.value: node
+        for node in mesh.nodes
+        if node.unique_id.value is not None
     }
-
-    entities_to_remove.update(
-        generate_unique_id(node.unique_id.value, "reboot")
-        for node in mesh_data.nodes
-        if node.type != NodeType.SECONDARY or not can_reboot
+    return combine_entity_plans(
+        *(
+            build_entity_plan(
+                platform=ENTITY_DOMAIN,
+                target_id=node_id,
+                scope=EntityType.NODE,
+                descriptions=ENTITIES,
+                is_supported=lambda capability: has_capability(
+                    capabilities, capability
+                ),
+                can_create=lambda description, node=node: should_create_entity(
+                    description, node
+                ),
+            )
+            for node_id, node in nodes.items()
+            if node_id in node_ids
+        ),
+        platform=ENTITY_DOMAIN,
     )
 
-    allow_mesh_reboot = config_entry.options.get(
-        CONF_ALLOW_MESH_REBOOT,
-        DEF_ALLOW_MESH_REBOOT,
-    )
 
-    if not allow_mesh_reboot or not can_reboot:
-        entities_to_remove.add(
-            generate_unique_id(config_entry.entry_id, "reboot_the_whole_mesh")
-        )
-
-    for entity_unique_id in entities_to_remove:
-        remove_velop_entity_from_registry(
-            coordinator.hass, config_entry.entry_id, entity_unique_id, ENTITY_DOMAIN
-        )
-
-
-def create_node_entities(
+def _create_planned_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the node entities.
-
-    This is in a separate function because new nodes can be added to the mesh whilst the integration is running.
+    plan: EntityPlan[LinksysVelopButtonEntityDescription],
+) -> tuple[LinksysVelopButtonCoordinatorEntity, ...]:
+    """Create buttons from a plan.
 
     :param coordinator: The data update coordinator.
-    :param known_nodes: A set of node IDs that have already been initialised.
-    :param async_add_entities: Callback to add entities to Home Assistant.
+    :param plan: The buttons to create.
+    :returns: The planned buttons.
     """
-
-    entities_to_add = _init_node_entities(coordinator, known_nodes)
-    if entities_to_add:
-        async_add_entities(entities_to_add)
-
-
-def create_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the mesh and device entities.
-
-    :param coordinator: The data update coordinator.
-    :param async_add_entities: Callback to add entities to Home Assistant.
-    """
-    entities_to_add = _init_device_entities(coordinator) + _init_mesh_entities(
-        coordinator
+    return tuple(
+        LinksysVelopButtonMultiUseEntity(
+            entity_context=LinksysVelopEntityContext(unique_id=target_id),
+            coordinator=coordinator,
+            description=description,
+        )
+        for target_id, description in plan.create
     )
-    if entities_to_add:
-        async_add_entities(entities_to_add)
 
 
 async def async_setup_entry(
@@ -568,17 +457,13 @@ async def async_setup_entry(
     :param async_add_entities: Callback to add entities to Home Assistant.
     """
 
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse = (
-        config_entry.runtime_data.coordinator
-    )
-    known_nodes: set[str] = set()
-
     setup_entity_platform(
         config_entry,
         async_add_entities,
-        remove_stale_entities=_remove_stale_entities,
-        create_static_entities=create_static_entities,
-        create_node_entities=lambda: create_node_entities(
-            coordinator, known_nodes, async_add_entities
+        planned=PlannedEntityPlatform(
+            platform=ENTITY_DOMAIN,
+            plan_static_entities=_plan_static_entities,
+            plan_node_entities=_plan_node_entities,
+            create_entities=_create_planned_entities,
         ),
     )

@@ -20,13 +20,13 @@ from .coordinator import (
     LinksysVelopDataUpdateCoordinatorMultiUse,
 )
 from .entities import (
+    EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
 )
-from .entity_setup import setup_entity_platform
-from .helpers import remove_velop_entity_from_registry
+from .entity_setup import PlannedEntityPlatform, setup_entity_platform
 from .logger import Logger
 
 # endregion
@@ -146,73 +146,51 @@ class LinksysVelopEventMultiUseEntity(
 type LinksysVelopEventCoordinatorEntity = LinksysVelopEventMultiUseEntity
 
 
-def _init_mesh_entities(
+def _plan_static_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopEventMultiUseEntity, ...]:
-    """Describe the entities that target the mesh.
+) -> EntityPlan[LinksysVelopEventEntityDescription]:
+    """Plan the mesh event entity.
 
-    :param coordinator: The coordinator providing the runtime data.
-    :return: A tuple of mesh-targeted entities.
+    :param coordinator: The data update coordinator.
+    :returns: The event entity to create.
     """
-
-    descriptions = (
-        LinksysVelopEventEntityDescription(
-            entity_category=EntityCategory.DIAGNOSTIC,
-            event_types=[event.value for event in EventSubTypes],
-            has_entity_name=True,
-            key="",
-            name="Events",
-            target_type=EntityType.MESH,
-            translation_key="mesh_events",
-        ),
+    return EntityPlan(
+        platform=ENTITY_DOMAIN,
+        create=[
+            (
+                coordinator.config_entry.entry_id,
+                LinksysVelopEventEntityDescription(
+                    entity_category=EntityCategory.DIAGNOSTIC,
+                    event_types=[event.value for event in EventSubTypes],
+                    has_entity_name=True,
+                    key="",
+                    name="Events",
+                    target_type=EntityType.MESH,
+                    translation_key="mesh_events",
+                ),
+            )
+        ],
     )
 
-    config_entry = coordinator.config_entry
-    context = LinksysVelopEntityContext(unique_id=config_entry.entry_id)
 
+def _create_planned_entities(
+    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    plan: EntityPlan[LinksysVelopEventEntityDescription],
+) -> tuple[LinksysVelopEventCoordinatorEntity, ...]:
+    """Create event entities from a plan.
+
+    :param coordinator: The data update coordinator.
+    :param plan: The event entities to create.
+    :returns: The planned event entities.
+    """
     return tuple(
         LinksysVelopEventMultiUseEntity(
-            entity_context=context,
+            entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,
         )
-        for description in descriptions
+        for target_id, description in plan.create
     )
-
-
-def _remove_stale_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> None:
-    """Remove entities is they are no longer required.
-
-    :param coordinator: The coordinator providing the runtime data.
-    """
-
-    entities_to_remove: set[str] = set()
-
-    for entity_unique_id in entities_to_remove:
-        remove_velop_entity_from_registry(
-            coordinator.hass,
-            coordinator.config_entry.entry_id,
-            entity_unique_id,
-            ENTITY_DOMAIN,
-        )
-
-
-def create_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the mesh and device entities.
-
-    :param coordinator: The data update coordinator.
-    :param async_add_entities: Callback to add entities to Home Assistant.
-    """
-
-    entities_to_add = _init_mesh_entities(coordinator)
-
-    if entities_to_add:
-        async_add_entities(entities_to_add)
 
 
 async def async_setup_entry(
@@ -230,6 +208,9 @@ async def async_setup_entry(
     setup_entity_platform(
         config_entry,
         async_add_entities,
-        remove_stale_entities=_remove_stale_entities,
-        create_static_entities=create_static_entities,
+        planned=PlannedEntityPlatform(
+            platform=ENTITY_DOMAIN,
+            plan_static_entities=_plan_static_entities,
+            create_entities=_create_planned_entities,
+        ),
     )

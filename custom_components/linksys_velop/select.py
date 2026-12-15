@@ -30,14 +30,17 @@ from .coordinator import (
     LinksysVelopDataUpdateCoordinatorMultiUse,
 )
 from .entities import (
+    EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
     TargetEntityType,
+    build_entity_plan,
+    combine_entity_plans,
 )
-from .entity_setup import setup_entity_platform
-from .helpers import generate_unique_id, remove_velop_entity_from_registry
+from .entity_setup import PlannedEntityPlatform, setup_entity_platform
+from .helpers import generate_unique_id
 from .logger import Logger
 
 # endregion
@@ -52,7 +55,9 @@ class LinksysVelopSelectEntityDescription(
     """Describes Velop select entity."""
 
     name: str = field()
-    options_fn: Callable[[MeshSnapshot], Iterable[str]] | None = None
+    options_fn: (
+        Callable[[LinksysVelopDataUpdateCoordinatorMultiUse], Iterable[str]] | None
+    ) = None
     pic_fn: (
         Callable[
             [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType], str | None
@@ -259,6 +264,20 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSelectEntityDescription, ...]] = (
                     value_fn=get_current_reboot_schedule,
                 ),
             ),
+            "ui_type": (
+                LinksysVelopSelectEntityDescription(
+                    entity_category=EntityCategory.CONFIG,
+                    key="ui_type",
+                    name="Icon",
+                    options_fn=lambda coordinator: get_device_icon_options(
+                        coordinator.hass, "ui_type"
+                    ),
+                    pic_fn=get_device_icon,
+                    set_fn=async_update_device_icon,
+                    target_type=EntityType.DEVICE,
+                    translation_key="ui_type",
+                ),
+            ),
         }
     )
 )
@@ -314,7 +333,7 @@ class LinksysVelopSelectEntity(LinksysVelopMultiUseEntity, SelectEntity):
             return ret
 
         if callable(self.entity_description.options_fn):
-            ret = list(self.entity_description.options_fn(mesh_data))
+            ret = list(self.entity_description.options_fn(self.coordinator))
         elif self.entity_description.options is not None:
             ret = self.entity_description.options
 
@@ -339,160 +358,89 @@ class LinksysVelopSelectEntity(LinksysVelopMultiUseEntity, SelectEntity):
             await super().async_select_option(option)
 
 
-def _init_device_entities(
+def _plan_static_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopSelectEntity, ...]:
-    """Initialise the entities that target devices.
+) -> EntityPlan[LinksysVelopSelectEntityDescription]:
+    """Plan mesh and device selects.
 
     :param coordinator: The data update coordinator.
-    :return: A tuple of initialised device entities.
+    :returns: The selects to create and remove.
     """
-    config_entry = coordinator.config_entry
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return ()
+    config = coordinator.config_entry
+    mesh = coordinator.data.mesh
+    if mesh is None:
+        return EntityPlan(platform=ENTITY_DOMAIN)
 
-    descriptions = tuple(
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(DeviceEntity, attr)
-        for entity in entities
-        if entity.target_type is EntityType.DEVICE
-    )
-
-    entities: list[LinksysVelopSelectEntity] = []
-    placeholder_device_id = config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
-
-    for device_id in config_entry.options.get(CONF_UI_DEVICES, []):
-        device_descriptions = descriptions
-
-        device_descriptions += (
-            LinksysVelopSelectEntityDescription(
-                entity_category=EntityCategory.CONFIG,
-                key="ui_type",
-                name="Icon",
-                options_fn=lambda mesh: get_device_icon_options(
-                    coordinator.hass, "ui_type"
-                ),
-                pic_fn=get_device_icon,
-                set_fn=async_update_device_icon,
-                target_type=EntityType.DEVICE,
-                translation_key="ui_type",
-            ),
+    plans: list[EntityPlan[LinksysVelopSelectEntityDescription]] = []
+    placeholder_id = config.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
+    for device_id in config.options.get(CONF_UI_DEVICES, []):
+        plan = build_entity_plan(
+            platform=ENTITY_DOMAIN,
+            target_id=device_id,
+            scope=EntityType.DEVICE,
+            descriptions=ENTITIES,
+            is_supported=lambda attr: hasattr(DeviceEntity, attr),
+            can_create=lambda description: True,
         )
-
-        if device_id == placeholder_device_id:
-            device_descriptions += (
-                LinksysVelopSelectEntityDescription(
-                    entity_category=EntityCategory.CONFIG,
-                    key="",
-                    name="Devices",
-                    options_fn=lambda mesh: list(
-                        get_placeholder_device_options(coordinator).values()
+        if device_id == placeholder_id:
+            plan.create.append(
+                (
+                    device_id,
+                    LinksysVelopSelectEntityDescription(
+                        entity_category=EntityCategory.CONFIG,
+                        key="",
+                        name="Devices",
+                        options_fn=lambda coordinator: list(
+                            get_placeholder_device_options(coordinator).values()
+                        ),
+                        set_fn=async_update_placeholder_device,
+                        target_type=EntityType.DEVICE,
+                        translation_key="mesh_devices",
+                        value_fn=lambda mesh, uid: get_placeholder_device_options(
+                            coordinator
+                        ).get(uid),
                     ),
-                    set_fn=async_update_placeholder_device,
-                    target_type=EntityType.DEVICE,
-                    translation_key="mesh_devices",
-                    value_fn=lambda mesh, uid: get_placeholder_device_options(
-                        coordinator
-                    ).get(uid),
-                ),
+                )
             )
+        plans.append(plan)
 
-        context = LinksysVelopEntityContext(unique_id=device_id)
-        entities.extend(
-            LinksysVelopSelectEntity(
-                entity_context=context,
-                coordinator=coordinator,
-                description=description,
-            )
-            for description in device_descriptions
-        )
+    mesh_plan = build_entity_plan(
+        platform=ENTITY_DOMAIN,
+        target_id=config.entry_id,
+        scope=EntityType.MESH,
+        descriptions=ENTITIES,
+        is_supported=lambda attr: hasattr(mesh, attr),
+        can_create=lambda description: True,
+    )
+    mesh_plan.remove.update(
+        generate_unique_id(config.entry_id, attr)
+        for attr, descriptions in ENTITIES.items()
+        if len(descriptions) == 1
+        and not hasattr(mesh, attr)
+        and descriptions[0].target_type is EntityType.MESH
+    )
+    plans.append(mesh_plan)
+    return combine_entity_plans(*plans, platform=ENTITY_DOMAIN)
 
-    return tuple(entities)
 
-
-def _init_mesh_entities(
+def _create_planned_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    plan: EntityPlan[LinksysVelopSelectEntityDescription],
 ) -> tuple[LinksysVelopSelectEntity, ...]:
-    """Initialise the entities that target the mesh.
+    """Create selects from a plan.
 
     :param coordinator: The data update coordinator.
-    :return: A tuple of initialised mesh entities.
+    :param plan: The selects to create.
+    :returns: The planned selects.
     """
-    config_entry = coordinator.config_entry
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return ()
-
-    descriptions = tuple(
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(mesh_data, attr)
-        for entity in entities
-        if entity.target_type is EntityType.MESH
-    )
-
-    context = LinksysVelopEntityContext(unique_id=config_entry.entry_id)
-
     return tuple(
         LinksysVelopSelectEntity(
-            entity_context=context,
+            entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,
         )
-        for description in descriptions
+        for target_id, description in plan.create
     )
-
-
-def _remove_stale_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> None:
-    """Remove entities if they are no longer required.
-
-    :param coordinator: The data update coordinator.
-    """
-    hass = coordinator.hass
-    config_entry = coordinator.config_entry
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return
-
-    entities_to_remove: set[str] = set()
-
-    # region #-- add mesh entities if they no longer exist --#
-    mesh_entities: tuple[str, ...] = tuple(
-        attr if len(entities) == 1 else entity.name
-        for attr, entities in ENTITIES.items()
-        if not hasattr(mesh_data, attr)
-        for entity in entities
-        if entity.target_type == EntityType.MESH
-    )
-    entities_to_remove.update(
-        generate_unique_id(config_entry.entry_id, me) for me in mesh_entities
-    )
-    # endregion
-
-    for entity_unique_id in entities_to_remove:
-        remove_velop_entity_from_registry(
-            hass, config_entry.entry_id, entity_unique_id, ENTITY_DOMAIN
-        )
-
-
-def create_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the mesh and device entities.
-
-    :param coordinator: The data update coordinator.
-    :param async_add_entities: Callback to add entities to Home Assistant.
-    """
-    entities_to_add = _init_device_entities(coordinator) + _init_mesh_entities(
-        coordinator
-    )
-    if entities_to_add:
-        async_add_entities(entities_to_add)
 
 
 async def async_setup_entry(
@@ -509,6 +457,9 @@ async def async_setup_entry(
     setup_entity_platform(
         config_entry,
         async_add_entities,
-        remove_stale_entities=_remove_stale_entities,
-        create_static_entities=create_static_entities,
+        planned=PlannedEntityPlatform(
+            platform=ENTITY_DOMAIN,
+            plan_static_entities=_plan_static_entities,
+            create_entities=_create_planned_entities,
+        ),
     )
