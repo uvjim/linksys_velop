@@ -19,16 +19,20 @@ from pyvelop.mesh import FirmwareUpdatePolicy
 from pyvelop.mesh_entity import NodeEntity
 
 from . import LinksysVelopConfigEntry
-from .const import CONF_NODE_IMAGES
 from .coordinator import LinksysVelopDataUpdateCoordinatorMultiUse
 from .entities import (
+    EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
+    TargetEntityType,
+    build_entity_plan,
+    combine_entity_plans,
+    get_node_picture,
+    should_create_entity,
 )
-from .entity_setup import setup_entity_platform
-from .helpers import generate_unique_id, remove_velop_entity_from_registry
+from .entity_setup import PlannedEntityPlatform, setup_entity_platform
 from .logger import Logger
 
 # endregion
@@ -43,11 +47,30 @@ class LinksysVelopUpdateEntityDescription(
     """Describes Velop update entity."""
 
     name: str = field()
-    pic_fn: Callable[..., str | None] | None = None
+    pic_fn: (
+        Callable[
+            [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType], str | None
+        ]
+        | None
+    ) = None
 
 
 ENTITIES: Mapping[str, tuple[LinksysVelopUpdateEntityDescription, ...]] = (
-    MappingProxyType({})
+    MappingProxyType(
+        {
+            "firmware": (
+                LinksysVelopUpdateEntityDescription(
+                    device_class=UpdateDeviceClass.FIRMWARE,
+                    key="",
+                    name="Update",
+                    pic_fn=get_node_picture,
+                    requires_device_online=True,
+                    target_type=EntityType.NODE,
+                    translation_key="update",
+                ),
+            ),
+        }
+    )
 )
 
 
@@ -77,7 +100,7 @@ class LinksysVelopUpdateMultiUseEntity(LinksysVelopMultiUseEntity, UpdateEntity)
         ret: str | None = None
 
         if self.entity_description.pic_fn is not None:
-            ret = self.entity_description.pic_fn(self._get_target())
+            ret = self.entity_description.pic_fn(self.coordinator, self._get_target())
 
         return ret
 
@@ -122,134 +145,69 @@ def _has_capability(capabilities: tuple[Mapping[str, Any], ...], name: str) -> b
     return bool(found)
 
 
-def _init_device_entities(
+def _plan_static_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopUpdateCoordinatorEntity, ...]:
-    """Describe the entities that target devices.
+) -> EntityPlan[LinksysVelopUpdateEntityDescription]:
+    """Plan static update entities.
 
-    :param coordinator: The coordinator providing the runtime data.
-    :return: A tuple of device-targeted update entities.
+    :param coordinator: The data update coordinator.
+    :returns: An empty plan, as updates are node entities.
     """
-    return ()
+    return EntityPlan(platform=ENTITY_DOMAIN)
 
 
-def _init_mesh_entities(
+def _plan_node_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopUpdateCoordinatorEntity, ...]:
-    """Describe the entities that target the mesh.
+    node_ids: set[str],
+) -> EntityPlan[LinksysVelopUpdateEntityDescription]:
+    """Plan node firmware update entities.
 
-    :param coordinator: The coordinator providing the runtime data.
-    :return: A tuple of mesh-targeted update entities.
+    :param coordinator: The data update coordinator.
+    :param node_ids: The node IDs to plan.
+    :returns: The firmware updates to create and remove.
     """
-    return ()
-
-
-def _init_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-) -> tuple[LinksysVelopUpdateCoordinatorEntity, ...]:
-    """Describe the entities that target nodes.
-
-    :param coordinator: The coordinator providing the runtime data.
-    :param known_nodes: A set of node IDs that have already been initialised.
-    :return: A tuple of node-targeted update entities.
-    """
-    config_entry = coordinator.config_entry
     mesh_data = coordinator.data.mesh
     if mesh_data is None:
-        return ()
+        return EntityPlan(platform=ENTITY_DOMAIN)
 
-    current_node_ids = {
-        str(node.unique_id) for node in mesh_data.nodes if node.unique_id.value
+    nodes = {
+        node.unique_id.value: node for node in mesh_data.nodes if node.unique_id.value
     }
-    new_node_ids = current_node_ids - known_nodes
-    known_nodes.update(new_node_ids)
-
-    descriptions = [
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(NodeEntity, attr)
-        for entity in entities
-        if entity.target_type is EntityType.NODE
-    ]
-
-    if hasattr(NodeEntity, "firmware"):
-        prefix = config_entry.options.get(CONF_NODE_IMAGES)
-        descriptions.append(
-            LinksysVelopUpdateEntityDescription(
-                device_class=UpdateDeviceClass.FIRMWARE,
-                key="",
-                name="Update",
-                pic_fn=lambda node: (
-                    f"{prefix.rstrip('/').strip()}/{cast(NodeEntity, node).model.value}.png"
-                    if prefix
-                    else None
-                ),
-                requires_device_online=True,
-                target_type=EntityType.NODE,
-                translation_key="update",
+    plans = (
+        build_entity_plan(
+            platform=ENTITY_DOMAIN,
+            target_id=node_id,
+            scope=EntityType.NODE,
+            descriptions=ENTITIES,
+            is_supported=lambda attr: hasattr(NodeEntity, attr),
+            can_create=lambda description, node=node: should_create_entity(
+                description, node
             ),
         )
+        for node_id, node in nodes.items()
+        if node_id in node_ids
+    )
+    return combine_entity_plans(*plans, platform=ENTITY_DOMAIN)
 
+
+def _create_planned_entities(
+    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    plan: EntityPlan[LinksysVelopUpdateEntityDescription],
+) -> tuple[LinksysVelopUpdateCoordinatorEntity, ...]:
+    """Create update entities from a plan.
+
+    :param coordinator: The data update coordinator.
+    :param plan: The updates to create.
+    :returns: The planned updates.
+    """
     return tuple(
         LinksysVelopUpdateMultiUseEntity(
             entity_context=LinksysVelopEntityContext(unique_id=node_id),
             coordinator=coordinator,
             description=description,
         )
-        for node_id in new_node_ids
-        for description in descriptions
+        for node_id, description in plan.create
     )
-
-
-def _remove_stale_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> None:
-    """Remove entities that are no longer required from the entity registry.
-
-    :param coordinator: The coordinator providing the runtime data.
-    """
-    config_entry = coordinator.config_entry
-    if hasattr(NodeEntity, "firmware") or (mesh_data := coordinator.data.mesh) is None:
-        return
-
-    for node in mesh_data.nodes:
-        remove_velop_entity_from_registry(
-            coordinator.hass,
-            config_entry.entry_id,
-            generate_unique_id(node.unique_id.value, "update"),
-            ENTITY_DOMAIN,
-        )
-
-
-def create_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-    async_add_entities: AddEntitiesCallback,
-):
-    """Create and add node entities to Home Assistant.
-
-    :param coordinator: The coordinator providing the runtime data.
-    :param known_nodes: The set of already known node IDs.
-    :param async_add_entities: The callback to add entities to the system.
-    """
-    if entities := _init_node_entities(coordinator, known_nodes):
-        async_add_entities(entities)
-
-
-def create_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    async_add_entities: AddEntitiesCallback,
-):
-    """Create and add static mesh and device entities to Home Assistant.
-
-    :param coordinator: The coordinator providing the runtime data.
-    :param async_add_entities: The callback to add entities to the system.
-    """
-
-    entities = _init_device_entities(coordinator) + _init_mesh_entities(coordinator)
-    if entities:
-        async_add_entities(entities)
 
 
 async def async_setup_entry(
@@ -264,17 +222,13 @@ async def async_setup_entry(
     :param async_add_entities: The callback to add entities to the system.
     """
 
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse = (
-        config_entry.runtime_data.coordinator
-    )
-    known_nodes: set[str] = set()
-
     setup_entity_platform(
         config_entry,
         async_add_entities,
-        remove_stale_entities=_remove_stale_entities,
-        create_static_entities=create_static_entities,
-        create_node_entities=lambda: create_node_entities(
-            coordinator, known_nodes, async_add_entities
+        planned=PlannedEntityPlatform(
+            platform=ENTITY_DOMAIN,
+            plan_static_entities=_plan_static_entities,
+            plan_node_entities=_plan_node_entities,
+            create_entities=_create_planned_entities,
         ),
     )

@@ -27,15 +27,18 @@ from .coordinator import (
     LinksysVelopDataUpdateCoordinatorMultiUse,
 )
 from .entities import (
+    EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
+    build_entity_plan,
+    combine_entity_plans,
     has_wireless_device_adapter,
     should_create_entity,
 )
-from .entity_setup import setup_entity_platform
-from .helpers import generate_unique_id, remove_velop_entity_from_registry
+from .entity_setup import PlannedEntityPlatform, setup_entity_platform
+from .helpers import generate_unique_id
 from .logger import Logger
 
 # endregion
@@ -342,268 +345,173 @@ class LinksysVelopBinarySensorMultiUseEntity(
 type LinksysVelopBinarySensorCoordinatorEntity = LinksysVelopBinarySensorMultiUseEntity
 
 
-def _init_device_entities(
+def _plan_static_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopBinarySensorCoordinatorEntity, ...]:
-    """Create entities that target specific devices.
+) -> EntityPlan[LinksysVelopBinarySensorEntityDescription]:
+    """Plan mesh and device binary sensors.
 
     :param coordinator: The data update coordinator.
-    :return: A tuple of initialised device entities.
+    :returns: The binary sensors to create and remove.
     """
-    config_entry = coordinator.config_entry
-    device_ids = config_entry.options.get(CONF_UI_DEVICES, [])
-    placeholder_id = config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
-    mesh_data = coordinator.data.mesh
-
-    devices_by_id = (
+    config = coordinator.config_entry
+    mesh = coordinator.data.mesh
+    devices = (
         {
             device.unique_id.value: device
-            for device in mesh_data.devices
+            for device in mesh.devices
             if device.unique_id.value is not None
         }
-        if mesh_data is not None
+        if mesh is not None
         else {}
     )
-
-    descriptions = [
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(DeviceEntity, attr)
-        for entity in entities
-        if entity.target_type is EntityType.DEVICE
-    ]
-
-    entities: list[LinksysVelopBinarySensorCoordinatorEntity] = []
-
-    for device_id in device_ids:
-        target = devices_by_id.get(device_id)
-        device_descriptions = descriptions
-
-        if device_id != placeholder_id and target is not None:
-            device_descriptions = [
-                description
-                for description in descriptions
-                if should_create_entity(description, target)
-            ]
-
-        entities.extend(
-            LinksysVelopBinarySensorMultiUseEntity(
-                entity_context=LinksysVelopEntityContext(unique_id=device_id),
-                coordinator=coordinator,
-                description=description,
-            )
-            for description in device_descriptions
+    placeholder_id = config.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
+    plans: list[EntityPlan[LinksysVelopBinarySensorEntityDescription]] = []
+    for device_id in config.options.get(CONF_UI_DEVICES, []):
+        target = devices.get(device_id)
+        plan = build_entity_plan(
+            platform=ENTITY_DOMAIN,
+            target_id=device_id,
+            scope=EntityType.DEVICE,
+            descriptions=ENTITIES,
+            is_supported=lambda attr: hasattr(DeviceEntity, attr),
+            can_create=lambda description, device_id=device_id, target=target: (
+                device_id == placeholder_id
+                or target is None
+                or should_create_entity(description, target)
+            ),
         )
+        if mesh is not None:
+            plan.remove.update(
+                generate_unique_id(device_id, attr)
+                for attr, descriptions in ENTITIES.items()
+                if len(descriptions) == 1
+                and not hasattr(DeviceEntity, attr)
+                and descriptions[0].target_type is EntityType.DEVICE
+            )
+        plans.append(plan)
 
-    return tuple(entities)
+    if mesh is not None:
+        plans.append(
+            build_entity_plan(
+                platform=ENTITY_DOMAIN,
+                target_id=config.entry_id,
+                scope=EntityType.MESH,
+                descriptions=ENTITIES,
+                is_supported=lambda attr: hasattr(mesh, attr),
+                can_create=lambda description: True,
+            )
+        )
+        channel = LinksysVelopBinarySensorEntityDescription(
+            device_class=BinarySensorDeviceClass.RUNNING,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            key="",
+            name="Channel Scanning",
+            target_type=EntityType.MESH,
+            translation_key="channel_scanning",
+            value_fn=lambda _: (
+                BlockingTasks.CHANNEL_SCAN in config.runtime_data.blocking_tasks
+            ),
+        )
+        speedtest = LinksysVelopBinarySensorEntityDescription(
+            device_class=BinarySensorDeviceClass.RUNNING,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            key="",
+            name="Speedtest Status",
+            target_type=EntityType.MESH,
+            translation_key="speedtest_status",
+            value_fn=lambda _: bool(config.runtime_data.speedtest_data),
+        )
+        plans.extend(
+            (
+                build_entity_plan(
+                    platform=ENTITY_DOMAIN,
+                    target_id=config.entry_id,
+                    scope=EntityType.MESH,
+                    descriptions={CAP_CHANNEL_SCAN: (channel,)},
+                    is_supported=lambda capability: has_capability(
+                        mesh.capabilities, capability
+                    ),
+                    can_create=lambda description: True,
+                ),
+                build_entity_plan(
+                    platform=ENTITY_DOMAIN,
+                    target_id=config.entry_id,
+                    scope=EntityType.MESH,
+                    descriptions={"speedtest_results": (speedtest,)},
+                    is_supported=lambda attr: hasattr(mesh, attr),
+                    can_create=lambda description: True,
+                ),
+            )
+        )
+    plan = combine_entity_plans(*plans, platform=ENTITY_DOMAIN)
+    if mesh is None:
+        plan.remove.clear()
+    else:
+        # These binary sensors were replaced by other platforms.
+        plan.remove.update(
+            generate_unique_id(config.entry_id, name)
+            for name in ("upnp", "mac_filtering")
+        )
+    return plan
 
 
-def _init_mesh_entities(
+def _plan_node_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopBinarySensorCoordinatorEntity, ...]:
-    """Describe the entities that target the mesh."""
+    node_ids: set[str],
+) -> EntityPlan[LinksysVelopBinarySensorEntityDescription]:
+    """Plan binary sensors for the selected nodes.
 
-    config_entry = coordinator.config_entry
+    :param coordinator: The data update coordinator.
+    :param node_ids: The node IDs to plan.
+    :returns: The binary sensors to create and remove.
+    """
     mesh = coordinator.data.mesh
     if mesh is None:
-        return ()
-
-    descriptions = tuple(
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(mesh, attr)
-        for entity in entities
-        if entity.target_type is EntityType.MESH
-    )
-
-    # Add this entity here to provide easy access to config_entry.
-    if has_capability(mesh.capabilities, CAP_CHANNEL_SCAN):
-        descriptions += (
-            LinksysVelopBinarySensorEntityDescription(
-                device_class=BinarySensorDeviceClass.RUNNING,
-                entity_category=EntityCategory.DIAGNOSTIC,
-                entity_registry_enabled_default=False,
-                key="",
-                name="Channel Scanning",
-                target_type=EntityType.MESH,
-                translation_key="channel_scanning",
-                value_fn=lambda _: (
-                    BlockingTasks.CHANNEL_SCAN
-                    in config_entry.runtime_data.blocking_tasks
-                ),
-            ),
-        )
-
-    # Add this entity here to provide easy access to config_entry.
-    if hasattr(mesh, "speedtest_results"):
-        descriptions += (
-            LinksysVelopBinarySensorEntityDescription(
-                device_class=BinarySensorDeviceClass.RUNNING,
-                entity_category=EntityCategory.DIAGNOSTIC,
-                entity_registry_enabled_default=False,
-                key="",
-                name="Speedtest Status",
-                target_type=EntityType.MESH,
-                translation_key="speedtest_status",
-                value_fn=lambda _: (bool(config_entry.runtime_data.speedtest_data)),
-            ),
-        )
-
-    context = LinksysVelopEntityContext(unique_id=config_entry.entry_id)
-
-    return tuple(
-        LinksysVelopBinarySensorMultiUseEntity(
-            entity_context=context,
-            coordinator=coordinator,
-            description=description,
-        )
-        for description in descriptions
-    )
-
-
-def _init_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-) -> tuple[LinksysVelopBinarySensorCoordinatorEntity, ...]:
-    """Describe the entities that target nodes.
-
-    :param coordinator: The coordinator providing the runtime data.
-    :param known_nodes: A set of node IDs that have already been initialised.
-    :return: A tuple of node-targeted update entities.
-    """
-
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return ()
-
-    current_nodes = {
-        node.unique_id.value
-        for node in mesh_data.nodes
+        return EntityPlan(platform=ENTITY_DOMAIN)
+    nodes = {
+        node.unique_id.value: node
+        for node in mesh.nodes
         if node.unique_id.value is not None
     }
-    new_nodes = current_nodes - known_nodes
-
-    if not new_nodes:
-        return ()
-
-    known_nodes.update(new_nodes)
-
-    descriptions = tuple(
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(NodeEntity, attr)
-        for entity in entities
-        if entity.target_type is EntityType.NODE
+    return combine_entity_plans(
+        *(
+            build_entity_plan(
+                platform=ENTITY_DOMAIN,
+                target_id=node_id,
+                scope=EntityType.NODE,
+                descriptions=ENTITIES,
+                is_supported=lambda attr: hasattr(NodeEntity, attr),
+                can_create=lambda description, node=node: should_create_entity(
+                    description, node
+                ),
+            )
+            for node_id, node in nodes.items()
+            if node_id in node_ids
+        ),
+        platform=ENTITY_DOMAIN,
     )
 
+
+def _create_planned_entities(
+    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    plan: EntityPlan[LinksysVelopBinarySensorEntityDescription],
+) -> tuple[LinksysVelopBinarySensorCoordinatorEntity, ...]:
+    """Create binary sensors from a plan.
+
+    :param coordinator: The data update coordinator.
+    :param plan: The binary sensors to create.
+    :returns: The planned binary sensors.
+    """
     return tuple(
         LinksysVelopBinarySensorMultiUseEntity(
-            entity_context=LinksysVelopEntityContext(unique_id=node_id),
+            entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,
         )
-        for node_id in new_nodes
-        for description in descriptions
+        for target_id, description in plan.create
     )
-
-
-def _remove_stale_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> None:
-    """Remove entities that are no longer required."""
-
-    config_entry = coordinator.config_entry
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return
-
-    entities_to_remove = {
-        # Removed in 2024.11.1b4; replaced by a switch.
-        generate_unique_id(config_entry.entry_id, "upnp"),
-        # Removed in 2026.10.1b5 ; replaced by a sensor denoting the mode.
-        generate_unique_id(config_entry.entry_id, "mac_filtering"),
-    }
-
-    # Remove mesh entities that are no longer available.
-    mesh_entities = {
-        entity.name
-        for attr, entities in ENTITIES.items()
-        if not hasattr(mesh_data, attr)
-        for entity in entities
-        if entity.target_type == EntityType.MESH
-    }
-    entities_to_remove.update(
-        generate_unique_id(config_entry.entry_id, entity) for entity in mesh_entities
-    )
-
-    if not has_capability(mesh_data.capabilities, CAP_CHANNEL_SCAN):
-        entities_to_remove.add(
-            generate_unique_id(config_entry.entry_id, "channel_scanning")
-        )
-
-    if not hasattr(mesh_data, "speedtest_results"):
-        entities_to_remove.add(
-            generate_unique_id(config_entry.entry_id, "speedtest_status")
-        )
-
-    # Remove device entities that are no longer available.
-    device_entities = {
-        attr if len(entities) == 1 else entity.name
-        for attr, entities in ENTITIES.items()
-        if not hasattr(DeviceEntity, attr)
-        for entity in entities
-        if entity.target_type == EntityType.DEVICE
-    }
-    entities_to_remove.update(
-        generate_unique_id(device_id, entity)
-        for device_id in config_entry.options.get(CONF_UI_DEVICES, [])
-        for entity in device_entities
-    )
-
-    for entity_unique_id in entities_to_remove:
-        remove_velop_entity_from_registry(
-            coordinator.hass, config_entry.entry_id, entity_unique_id, ENTITY_DOMAIN
-        )
-
-
-def create_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the node entities.
-
-    This is in a separate function because new nodes can be added to the mesh whilst the integration is running.
-
-    :param coordinator: The data update coordinator.
-    :param known_nodes: A set of node IDs that have already been initialised.
-    :param async_add_entities: Callback to add entities to Home Assistant.
-    """
-
-    entities_to_add: tuple[LinksysVelopBinarySensorCoordinatorEntity, ...] = (
-        _init_node_entities(coordinator, known_nodes)
-    )
-
-    if entities_to_add:
-        async_add_entities(entities_to_add)
-
-
-def create_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the mesh and device entities.
-
-    :param coordinator: The data update coordinator.
-    :param async_add_entities: Callback to add entities to Home Assistant.
-    """
-
-    entities_to_add: tuple[LinksysVelopBinarySensorCoordinatorEntity, ...] = (
-        _init_device_entities(coordinator) + _init_mesh_entities(coordinator)
-    )
-
-    if entities_to_add:
-        async_add_entities(entities_to_add)
 
 
 async def async_setup_entry(
@@ -613,17 +521,13 @@ async def async_setup_entry(
 ) -> None:
     """Initialise a binary sensor."""
 
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse = (
-        config_entry.runtime_data.coordinator
-    )
-    known_nodes: set[str] = set()
-
     setup_entity_platform(
         config_entry,
         async_add_entities,
-        remove_stale_entities=_remove_stale_entities,
-        create_static_entities=create_static_entities,
-        create_node_entities=lambda: create_node_entities(
-            coordinator, known_nodes, async_add_entities
+        planned=PlannedEntityPlatform(
+            platform=ENTITY_DOMAIN,
+            plan_static_entities=_plan_static_entities,
+            plan_node_entities=_plan_node_entities,
+            create_entities=_create_planned_entities,
         ),
     )

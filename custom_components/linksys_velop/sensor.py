@@ -42,24 +42,27 @@ from pyvelop.mesh_entity import (
     SignalStrength,
 )
 
-from .const import CONF_NODE_IMAGES, CONF_UI_DEVICES, CONF_UI_PLACEHOLDER_DEVICE_ID
+from .const import CONF_UI_DEVICES, CONF_UI_PLACEHOLDER_DEVICE_ID
 from .coordinator import (
     LinksysVelopConfigEntry,
     LinksysVelopDataUpdateCoordinatorMultiUse,
 )
 from .entities import (
+    EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopMultiUseEntity,
     TargetEntityType,
+    build_entity_plan,
+    combine_entity_plans,
+    get_node_picture,
     has_wireless_device_adapter,
     is_secondary_node_with_backhaul,
     is_secondary_node_with_potentially_wireless_backhaul,
     should_create_entity,
 )
-from .entity_setup import setup_entity_platform
-from .helpers import generate_unique_id, remove_velop_entity_from_registry
+from .entity_setup import PlannedEntityPlatform, setup_entity_platform
 from .logger import Logger
 
 # endregion
@@ -241,26 +244,6 @@ def get_node_devices(node: NodeEntity) -> list[dict[str, Any]]:
         ret.append(props)
 
     return ret
-
-
-def get_node_picture(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse, target: TargetEntityType
-) -> str | None:
-    """Retrieve the path to the icon to show for target.
-
-    :param coordinator: The data update coordinator used to refresh the mesh state.
-    :param target: The mesh entity to retrieve the icon for.
-    :returns: Path to the icon.
-    """
-
-    if not isinstance(target, NodeEntity):
-        return
-
-    prefix: str = coordinator.config_entry.options.get(CONF_NODE_IMAGES, "")
-    if not prefix:
-        return
-
-    return f"{prefix.rstrip('/').strip()}/{target.model}.png"
 
 
 def get_speedtest_data(
@@ -995,364 +978,264 @@ class LinksysVelopSensorMultiUseEntity(
 type LinksysVelopSensorCoordinatorEntity = LinksysVelopSensorMultiUseEntity
 
 
-def _init_device_entities(
+def _build_ethernet_port_descriptions(
+    node: NodeEntity,
+) -> tuple[LinksysVelopSensorEntityDescription, ...]:
+    """Describe the Ethernet port sensors for a node.
+
+    :param node: The node whose ports are being planned.
+    :returns: A description for each reported Ethernet port.
+    """
+    if not hasattr(node, "ethernet_port_info"):
+        return ()
+
+    return tuple(
+        LinksysVelopSensorEntityDescription(
+            device_class=SensorDeviceClass.DATA_RATE,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            esa_fn=_make_ethernet_port_info_esa_fn(port.index, port.kind),
+            icon=(
+                "mdi:ethernet-off" if port.speed.lower() == "none" else "mdi:ethernet"
+            ),
+            key="",
+            name=f"{port.kind} Port {port.index}",
+            native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+            requires_device_online=True,
+            target_type=EntityType.NODE,
+            translation_key="ethernet_port_info",
+            translation_placeholders={
+                "port_index": str(port.index),
+                "port_type": port.kind.upper(),
+            },
+            value_fn=_make_ethernet_port_info_value_fn(
+                port.index, port.kind, "negotiated_speed_mbps"
+            ),
+        )
+        for port in node.ethernet_port_info.value
+    )
+
+
+def _create_planned_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    plan: EntityPlan[LinksysVelopSensorEntityDescription],
 ) -> tuple[LinksysVelopSensorCoordinatorEntity, ...]:
-    """Create entities that target specific devices.
+    """Create the sensors listed in a plan.
 
     :param coordinator: The data update coordinator.
-    :return: A tuple of initialised device entities.
+    :param plan: The sensor plan to use.
+    :returns: The initialised sensor entities.
+    """
+    return tuple(
+        LinksysVelopSensorMultiUseEntity(
+            entity_context=LinksysVelopEntityContext(unique_id=target_id),
+            coordinator=coordinator,
+            description=description,
+        )
+        for target_id, description in plan.create
+    )
+
+
+def _make_ethernet_port_info_esa_fn(port_index: int, port_type: EthernetPortType):
+    """Create a value retrieval function for ethernet port extra state attributes.
+
+    This factory function captures the port index and type to generate a
+    callable that returns a dictionary of attributes for the extra state attributes.
+
+    :param port_index: The numerical index of the ethernet port.
+    :param port_type: The type of ethernet port to query.
+    :return: A function that accepts a target to retrieve port attributes.
+    """
+
+    def esa_fn(target: TargetEntityType) -> dict[str, Any]:
+        """Retrieve the extra state attributes for the captured ethernet port.
+
+        Queries the connection information for the target device and returns
+        the port data as a dictionary, excluding the negotiated speed because that is the main
+        sensor value.
+
+        :param target: The entity target from which to retrieve port information.
+        :return: A dictionary containing the port data if connected; otherwise, an empty dictionary.
+        """
+
+        if epi := _get_ethernet_port_connection(target, port_index, port_type):
+            ret = copy.deepcopy(epi.to_dict())
+            ret.pop("negotiated_speed_mbps")
+            return {"data": ret}
+
+        return {}
+
+    return esa_fn
+
+
+def _make_ethernet_port_info_value_fn(
+    port_index: int, port_type: EthernetPortType, key: str
+):
+    """Create a value retrieval function for a specific ethernet port attribute.
+
+    This factory function captures the port index and attribute key to generate
+    a compatible callable that can be used by the sensor entity description.
+
+    :param port_index: The numerical index of the ethernet port.
+    :param port_type: The type of ethernet port to query.
+    :param key: The attribute name to retrieve from the port connection data.
+    :return: A function that accepts a coordinator and target to retrieve the port value.
+    """
+
+    def value_fn(
+        coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+        target: TargetEntityType,
+    ) -> StateType | dt.date | dt.datetime | Decimal:
+        """Retrieve the specified attribute for the captured ethernet port.
+
+        Queries the connection information for the target device and returns
+        the value associated with the predefined key if the connection exists.
+
+        :param coordinator: The data update coordinator for the Velop system.
+        :param target: The entity target from which to retrieve port information.
+        :return: The attribute value if found and the port is connected; otherwise, None.
+        """
+
+        if epi := _get_ethernet_port_connection(target, port_index, port_type):
+            return getattr(epi, key, None)
+
+        return None
+
+    return value_fn
+
+
+def _plan_device_entities(
+    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+) -> EntityPlan[LinksysVelopSensorEntityDescription]:
+    """Plan sensors for the configured devices.
+
+    :param coordinator: The data update coordinator.
+    :returns: The device sensors to create and remove.
     """
     config_entry = coordinator.config_entry
-    device_ids = config_entry.options.get(CONF_UI_DEVICES, [])
+    mesh = coordinator.data.mesh
     placeholder_id = config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
-    mesh_data = coordinator.data.mesh
 
     devices_by_id = (
         {
             device.unique_id.value: device
-            for device in mesh_data.devices
+            for device in mesh.devices
             if device.unique_id.value is not None
         }
-        if mesh_data is not None
+        if mesh is not None
         else {}
     )
 
-    descriptions = [
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(DeviceEntity, attr)
-        for entity in entities
-        if entity.target_type is EntityType.DEVICE
-    ]
+    plans: list[EntityPlan[LinksysVelopSensorEntityDescription]] = []
 
-    entities: list[LinksysVelopSensorCoordinatorEntity] = []
-
-    for device_id in device_ids:
+    for device_id in config_entry.options.get(CONF_UI_DEVICES, []):
         target = devices_by_id.get(device_id)
-        device_descriptions = descriptions
 
-        if device_id != placeholder_id and target is not None:
-            device_descriptions = [
-                description
-                for description in descriptions
-                if should_create_entity(description, target)
-            ]
-
-        entities.extend(
-            LinksysVelopSensorMultiUseEntity(
-                entity_context=LinksysVelopEntityContext(unique_id=device_id),
-                coordinator=coordinator,
-                description=description,
+        plans.append(
+            build_entity_plan(
+                platform=ENTITY_DOMAIN,
+                target_id=device_id,
+                scope=EntityType.DEVICE,
+                descriptions=ENTITIES,
+                is_supported=lambda attr: hasattr(DeviceEntity, attr),
+                can_create=lambda description, device_id=device_id, target=target: (
+                    device_id == placeholder_id
+                    or target is None
+                    or should_create_entity(description, target)
+                ),
             )
-            for description in device_descriptions
         )
 
-    return tuple(entities)
+    plan = combine_entity_plans(*plans, platform=ENTITY_DOMAIN)
+    if mesh is None:
+        # A missing snapshot must not trigger registry cleanup.
+        plan.remove.clear()
+    return plan
 
 
-def _init_mesh_entities(
+def _plan_mesh_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> tuple[LinksysVelopSensorCoordinatorEntity, ...]:
-    """Create entities that target the mesh network.
+) -> EntityPlan[LinksysVelopSensorEntityDescription]:
+    """Plan sensors for the mesh.
 
     :param coordinator: The data update coordinator.
-    :return: A tuple of initialised device entities.
+    :returns: The mesh sensors to create and remove.
     """
-    config_entry = coordinator.config_entry
-    mesh_data = coordinator.data.mesh
-    context = LinksysVelopEntityContext(unique_id=config_entry.entry_id)
+    mesh = coordinator.data.mesh
+    if mesh is None:
+        return EntityPlan[LinksysVelopSensorEntityDescription](platform=ENTITY_DOMAIN)
 
-    descriptions = [
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(mesh_data, attr)
-        for entity in entities
-        if entity.target_type is EntityType.MESH
-    ]
-
-    return tuple(
-        LinksysVelopSensorMultiUseEntity(
-            entity_context=context,
-            coordinator=coordinator,
-            description=description,
-        )
-        for description in descriptions
+    return build_entity_plan(
+        platform=ENTITY_DOMAIN,
+        target_id=coordinator.config_entry.entry_id,
+        scope=EntityType.MESH,
+        descriptions=ENTITIES,
+        is_supported=lambda attr: hasattr(mesh, attr),
+        can_create=lambda description: True,
     )
 
 
-def _init_node_entities(
+def _plan_node_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-) -> tuple[LinksysVelopSensorCoordinatorEntity, ...]:
-    """Create entities that target individual nodes.
+    node_ids: set[str] | None = None,
+) -> EntityPlan[LinksysVelopSensorEntityDescription]:
+    """Plan sensors for the selected nodes.
 
-    :param coordinator: The coordinator providing the runtime data.
-    :param known_nodes: A set of node IDs that have already been initialised.
-    :return: A tuple of node-targeted update entities.
+    :param coordinator: The data update coordinator.
+    :param node_ids: IDs to plan, or None to plan every current node.
+    :returns: The node sensors to create and remove.
     """
-    mesh_data = coordinator.data.mesh
-    if mesh_data is None:
-        return ()
+    mesh = coordinator.data.mesh
+    if mesh is None:
+        return EntityPlan[LinksysVelopSensorEntityDescription](platform=ENTITY_DOMAIN)
 
     nodes_by_id = {
         node.unique_id.value: node
-        for node in mesh_data.nodes
+        for node in mesh.nodes
         if node.unique_id.value is not None
     }
+    plans: list[EntityPlan[LinksysVelopSensorEntityDescription]] = []
 
-    new_node_ids = set(nodes_by_id.keys()) - known_nodes
-    known_nodes.update(new_node_ids)
+    for node_id, node in nodes_by_id.items():
+        if node_ids is not None and node_id not in node_ids:
+            continue
 
-    # retrieve all node targeted descriptions
-    candidate_descriptions = [
-        entity
-        for attr, entities in ENTITIES.items()
-        if hasattr(NodeEntity, attr)
-        for entity in entities
-        if entity.target_type == EntityType.NODE
-    ]
+        plan = build_entity_plan(
+            platform=ENTITY_DOMAIN,
+            target_id=node_id,
+            scope=EntityType.NODE,
+            descriptions=ENTITIES,
+            is_supported=lambda attr: hasattr(NodeEntity, attr),
+            can_create=lambda description, node=node: should_create_entity(
+                description, node
+            ),
+        )
 
-    entities: list[LinksysVelopSensorCoordinatorEntity] = []
-
-    def _make_ethernet_port_info_esa_fn(port_index: int, port_type: EthernetPortType):
-        """Create a value retrieval function for ethernet port extra state attributes.
-
-        This factory function captures the port index and type to generate a
-        callable that returns a dictionary of attributes for the extra state attributes.
-
-        :param port_index: The numerical index of the ethernet port.
-        :param port_type: The type of ethernet port to query.
-        :return: A function that accepts a target to retrieve port attributes.
-        """
-
-        def esa_fn(target: TargetEntityType) -> dict[str, Any]:
-            """Retrieve the extra state attributes for the captured ethernet port.
-
-            Queries the connection information for the target device and returns
-            the port data as a dictionary, excluding the negotiated speed because that is the main
-            sensor value.
-
-            :param target: The entity target from which to retrieve port information.
-            :return: A dictionary containing the port data if connected; otherwise, an empty dictionary.
-            """
-
-            if epi := _get_ethernet_port_connection(target, port_index, port_type):
-                ret = copy.deepcopy(epi.to_dict())
-                ret.pop("negotiated_speed_mbps")
-                return {"data": ret}
-
-            return {}
-
-        return esa_fn
-
-    def _make_ethernet_port_info_value_fn(
-        port_index: int, port_type: EthernetPortType, key: str
-    ):
-        """Create a value retrieval function for a specific ethernet port attribute.
-
-        This factory function captures the port index and attribute key to generate
-        a compatible callable that can be used by the sensor entity description.
-
-        :param port_index: The numerical index of the ethernet port.
-        :param port_type: The type of ethernet port to query.
-        :param key: The attribute name to retrieve from the port connection data.
-        :return: A function that accepts a coordinator and target to retrieve the port value.
-        """
-
-        def value_fn(
-            coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-            target: TargetEntityType,
-        ) -> StateType | dt.date | dt.datetime | Decimal:
-            """Retrieve the specified attribute for the captured ethernet port.
-
-            Queries the connection information for the target device and returns
-            the value associated with the predefined key if the connection exists.
-
-            :param coordinator: The data update coordinator for the Velop system.
-            :param target: The entity target from which to retrieve port information.
-            :return: The attribute value if found and the port is connected; otherwise, None.
-            """
-
-            if epi := _get_ethernet_port_connection(target, port_index, port_type):
-                return getattr(epi, key, None)
-
-            return None
-
-        return value_fn
-
-    # establish entity descriptions per node
-    for node_id in new_node_ids:
-        node = nodes_by_id[node_id]
-        node_descriptions = list(candidate_descriptions)
-
-        if hasattr(node, "ethernet_port_info"):
-            node_descriptions.extend(
-                [
-                    LinksysVelopSensorEntityDescription(
-                        device_class=SensorDeviceClass.DATA_RATE,
-                        entity_category=EntityCategory.DIAGNOSTIC,
-                        entity_registry_enabled_default=False,
-                        esa_fn=_make_ethernet_port_info_esa_fn(port.index, port.kind),
-                        icon=(
-                            "mdi:ethernet-off"
-                            if port.speed.lower() == "none"
-                            else "mdi:ethernet"
-                        ),
-                        key="",
-                        name=f"{port.kind} Port {port.index}",
-                        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
-                        requires_device_online=True,
-                        target_type=EntityType.NODE,
-                        translation_key="ethernet_port_info",
-                        translation_placeholders={
-                            "port_index": str(port.index),
-                            "port_type": port.kind.upper(),
-                        },
-                        value_fn=_make_ethernet_port_info_value_fn(
-                            port.index, port.kind, "negotiated_speed_mbps"
-                        ),
-                    )
-                    for port in node.ethernet_port_info.value
-                ]
-            )
-
-        # establish the entity descriptions pertinent to the node
-        node_descriptions = [
-            description
-            for description in node_descriptions
+        # Port sensors are generated from the node, not from ENTITIES.
+        plan.create.extend(
+            (node_id, description)
+            for description in _build_ethernet_port_descriptions(node)
             if should_create_entity(description, node)
-        ]
-
-        context = LinksysVelopEntityContext(unique_id=node_id)
-        entities.extend(
-            LinksysVelopSensorMultiUseEntity(
-                entity_context=context,
-                coordinator=coordinator,
-                description=desc,
-            )
-            for desc in node_descriptions
         )
 
-    return tuple(entities)
+        plans.append(plan)
+
+    return combine_entity_plans(*plans, platform=ENTITY_DOMAIN)
 
 
-def _remove_stale_entities(
+def _plan_static_entities(
     coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-) -> None:
-    """Remove entities that are no longer required by the mesh.
-
-    :param coordinator: The coordinator providing the runtime data.
-    """
-    mesh_data = coordinator.data.mesh
-    config_entry = coordinator.config_entry
-    if mesh_data is None:
-        return
-
-    entities_to_remove: set[str] = set()
-
-    # remove stale mesh entities.
-    mesh_entities = {
-        entity.name
-        for attr, entities in ENTITIES.items()
-        if not hasattr(mesh_data, attr)
-        for entity in entities
-        if entity.target_type == EntityType.MESH
-    }
-    entities_to_remove.update(
-        generate_unique_id(config_entry.entry_id, entity) for entity in mesh_entities
-    )
-
-    # remove stale device entities.
-    device_entities = {
-        entity.name
-        for attr, entities in ENTITIES.items()
-        if not hasattr(DeviceEntity, attr)
-        for entity in entities
-        if entity.target_type == EntityType.DEVICE
-    }
-    entities_to_remove.update(
-        generate_unique_id(device_id, entity)
-        for device_id in config_entry.options.get(CONF_UI_DEVICES, [])
-        for entity in device_entities
-    )
-
-    # remove stale node entities.
-    node_entities = {
-        entity.name
-        for attr, entities in ENTITIES.items()
-        if not hasattr(NodeEntity, attr)
-        for entity in entities
-        if entity.target_type == EntityType.NODE
-    }
-    entities_to_remove.update(
-        generate_unique_id(str(node.unique_id.value), entity)
-        for node in mesh_data.nodes
-        for entity in node_entities
-    )
-
-    # remove node entities when backhaul is unavailable.
-    for node in mesh_data.nodes:
-        node_id = str(node.unique_id.value)
-        if not hasattr(node, "backhaul"):
-            remove_backhaul_entity_suffix: dict[str, tuple[str, ...]] = {
-                "common": (
-                    "backhaul_friendly_signal_strength",
-                    "backhaul_signal_strength",
-                ),
-                "secondary": (
-                    "backhaul_last_checked",
-                    "backhaul_speed",
-                    "backhaul_type",
-                    "parent",
-                ),
-            }
-            entities_to_remove.update(
-                generate_unique_id(node_id, suffix)
-                for suffix in remove_backhaul_entity_suffix.get("common", ())
-            )
-            if node.type == NodeType.SECONDARY:
-                entities_to_remove.update(
-                    generate_unique_id(node_id, suffix)
-                    for suffix in remove_backhaul_entity_suffix.get("secondary", ())
-                )
-
-    for entity_unique_id in entities_to_remove:
-        remove_velop_entity_from_registry(
-            coordinator.hass, config_entry.entry_id, entity_unique_id, ENTITY_DOMAIN
-        )
-
-
-def create_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    known_nodes: set[str],
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create new node entities if they have been discovered.
+) -> EntityPlan[LinksysVelopSensorEntityDescription]:
+    """Plan the mesh and device sensors.
 
     :param coordinator: The data update coordinator.
-    :param known_nodes: A set of node IDs that have already been initialised.
-    :param async_add_entities: Callback to add entities to Home Assistant.
+    :returns: The mesh and device sensors to create and remove.
     """
-    entities_to_add = _init_node_entities(coordinator, known_nodes)
-    if entities_to_add:
-        async_add_entities(entities_to_add)
-
-
-def create_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-    async_add_entities: AddEntitiesCallback,
-) -> None:
-    """Create the mesh and device entities.
-
-    :param coordinator: The data update coordinator.
-    :param async_add_entities: Callback to add entities to Home Assistant.
-    """
-    entities_to_add = _init_device_entities(coordinator) + _init_mesh_entities(
-        coordinator
+    return combine_entity_plans(
+        _plan_device_entities(coordinator),
+        _plan_mesh_entities(coordinator),
+        platform=ENTITY_DOMAIN,
     )
-    if entities_to_add:
-        async_add_entities(entities_to_add)
 
 
 async def async_setup_entry(
@@ -1367,17 +1250,13 @@ async def async_setup_entry(
     :param async_add_entities: Callback to add entities to Home Assistant.
     """
 
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse = (
-        config_entry.runtime_data.coordinator
-    )
-    known_nodes: set[str] = set()
-
     setup_entity_platform(
         config_entry,
         async_add_entities,
-        remove_stale_entities=_remove_stale_entities,
-        create_static_entities=create_static_entities,
-        create_node_entities=lambda: create_node_entities(
-            coordinator, known_nodes, async_add_entities
+        planned=PlannedEntityPlatform(
+            platform=ENTITY_DOMAIN,
+            plan_static_entities=_plan_static_entities,
+            plan_node_entities=_plan_node_entities,
+            create_entities=_create_planned_entities,
         ),
     )
