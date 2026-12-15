@@ -180,10 +180,10 @@ Available events are: -
 | Mesh | Speedtest Result | ✖️ | | | |
 | Mesh | Speedtest Upload Bandwidth | ✖️ | | | |
 | Mesh | WAN IP | ✔️ | | | |
-| Node | Backhaul Friendly Strength | ✔️ | | | only available if using a wirless backhaul and is a secondary node |
+| Node | Backhaul Friendly Strength | ✖️ | | | only available if using a wirless backhaul and is a secondary node |
 | Node | Backhaul Last Checked | ✖️ | Timestamp of when the backhaul connection was last checked | | only available if a secondary node |
-| Node | Backhaul Signal Strength | ✔️ | RSSI value | | only available if using a wirless backhaul and is a secondary node |
-| Node | Backhaul Speed | ✔️ | | | only available if a secondary node |
+| Node | Backhaul Signal Strength | ✖️ | RSSI value | | only available if using a wirless backhaul and is a secondary node |
+| Node | Backhaul Speed | ✖️ | | | only available if a secondary node |
 | Node | Backhaul Type | ✔️ | Wired/Wireless | | only available if a secondary node |
 | Node | Connected Devices | ✔️ | Count of connected devices | List of online devices with the following details name, internal ID on the mesh, guest network, IPv4 address, IPv6 address, MAC, negotiated speed, connection type, Wi-Fi band, RSSI, timestamp for RSSI reading, signal strength, parent name | |
 | Node | Last Reboot | ✖️ | Timestamp when the node last rebooted | | It's unclear if the timer starts at boot time or based on a particular service |
