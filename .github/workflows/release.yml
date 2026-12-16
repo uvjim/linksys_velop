@@ -157,7 +157,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          DEV_VERSION="${VERSION}.dev0"
+          if [[ "$VERSION" == *b* ]]; then
+            BASE_VERSION="${VERSION%%b*}"
+            BETA_NUMBER="${VERSION##*b}"
+            DEV_VERSION="${BASE_VERSION}b$((10#$BETA_NUMBER + 1)).dev0"
+          else
+            RELEASE_PREFIX="${VERSION%.*}"
+            PATCH="${VERSION##*.}"
+            DEV_VERSION="${RELEASE_PREFIX}.$((10#$PATCH + 1)).dev0"
+          fi
 
           MANIFEST="custom_components/${PACKAGE_NAME}/manifest.json"
 
