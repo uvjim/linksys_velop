@@ -134,3 +134,6 @@ pyvelop/
 
 # Docker
 docker-compose.yml
+
+# temporarily ignore tests
+tests/
