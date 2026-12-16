@@ -417,6 +417,11 @@ def get_node_picture(
 
 
 def has_wireless_device_adapter(target: TargetEntityType) -> bool:
+    """Check whether the target device has a wireless adapter.
+
+    :param target: The mesh entity to check.
+    :return: ``True`` if the target has a wireless adapter, otherwise ``False``.
+    """
     if not isinstance(target, DeviceEntity):
         return False
 
@@ -425,6 +430,11 @@ def has_wireless_device_adapter(target: TargetEntityType) -> bool:
 
 
 def has_wireless_backhaul(target: TargetEntityType) -> bool:
+    """Check whether the target node uses a wireless backhaul connection.
+
+    :param target: The mesh entity to check.
+    :return: ``True`` if the target is a node with a wireless backhaul, otherwise ``False``.
+    """
     return (
         isinstance(target, NodeEntity)
         and hasattr(target, "backhaul")
@@ -434,16 +444,31 @@ def has_wireless_backhaul(target: TargetEntityType) -> bool:
 
 
 def is_secondary_node(target: TargetEntityType) -> bool:
+    """Check whether the target is a secondary node.
+
+    :param target: The mesh entity to check.
+    :return: ``True`` if the target is a secondary node, otherwise ``False``.
+    """
     return isinstance(target, NodeEntity) and target.type == NodeType.SECONDARY
 
 
 def is_secondary_node_with_backhaul(target: TargetEntityType) -> bool:
+    """Check whether the target is a secondary node with backhaul information.
+
+    :param target: The mesh entity to check.
+    :return: ``True`` if the target is a secondary node with a backhaul, otherwise ``False``.
+    """
     return is_secondary_node(target) and hasattr(target, "backhaul")
 
 
 def is_secondary_node_with_potentially_wireless_backhaul(
     target: TargetEntityType,
 ) -> bool:
+    """Check whether the target is a secondary node with a potentially wireless backhaul.
+
+    :param target: The mesh entity to check.
+    :return: ``True`` if the backhaul could be wireless, otherwise ``False``.
+    """
     return is_secondary_node_with_backhaul(target) and has_wireless_backhaul(target)
 
 
@@ -451,6 +476,12 @@ def should_create_entity(
     description: LinksysVelopEntityDescription,
     target: TargetEntityType,
 ) -> bool:
+    """Check whether an entity description applies to the target.
+
+    :param description: The entity description to evaluate.
+    :param target: The mesh entity for which the entity may be created.
+    :return: ``True`` if the target is valid and the description's predicate allows creation, otherwise ``False``.
+    """
     return target is not None and (
         description.create_predicate is None or description.create_predicate(target)
     )
