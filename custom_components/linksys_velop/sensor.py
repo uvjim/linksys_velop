@@ -45,14 +45,14 @@ from pyvelop.mesh_entity import (
 from .const import CONF_UI_DEVICES, CONF_UI_PLACEHOLDER_DEVICE_ID
 from .coordinator import (
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
@@ -80,14 +80,14 @@ class LinksysVelopSensorEntityDescription(
     esa_fn: Callable[[TargetEntityType], dict[str, Any]] | None = None
     pic_fn: (
         Callable[
-            [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType], str | None
+            [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType], str | None
         ]
         | None
     ) = None
     value_fn: (
         Callable[
             [
-                LinksysVelopDataUpdateCoordinatorMultiUse,
+                LinksysVelopGeneralDataUpdateCoordinator,
                 TargetEntityType,
             ],
             StateType | dt.date | dt.datetime | Decimal,
@@ -247,7 +247,7 @@ def get_node_devices(node: NodeEntity) -> list[dict[str, Any]]:
 
 
 def get_speedtest_data(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse, name: str
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator, name: str
 ) -> StateType | dt.date | dt.datetime | Decimal:
     """Retrieve the specified property for Speedtest properties.
 
@@ -261,8 +261,8 @@ def get_speedtest_data(
     speedtest_results: SpeedtestResult | None = (
         coordinator.config_entry.runtime_data.speedtest_data
     )
-    if speedtest_results is None and coordinator.data.mesh is not None:
-        speedtest_results = coordinator.data.mesh.speedtest_latest_complete.value
+    if speedtest_results is None and coordinator.data is not None:
+        speedtest_results = coordinator.data.speedtest_latest_complete.value
 
     if speedtest_results is None or not hasattr(speedtest_results, name):
         return None
@@ -271,7 +271,7 @@ def get_speedtest_data(
 
 
 def get_speedtest_enum(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse, name: str
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator, name: str
 ) -> str | None:
     """Retrieve the specified Speedtest property as a lower-cased enum option.
 
@@ -764,7 +764,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     value_fn=lambda coordinator, target: (
                         get_speedtest_data(coordinator, "download_bandwidth")
                         if isinstance(
-                            coordinator, LinksysVelopDataUpdateCoordinatorMultiUse
+                            coordinator, LinksysVelopGeneralDataUpdateCoordinator
                         )
                         else None
                     ),
@@ -780,7 +780,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     value_fn=lambda coordinator, target: (
                         get_speedtest_data(coordinator, "timestamp")
                         if isinstance(
-                            coordinator, LinksysVelopDataUpdateCoordinatorMultiUse
+                            coordinator, LinksysVelopGeneralDataUpdateCoordinator
                         )
                         and get_speedtest_data(coordinator, "timestamp")
                         != dt.datetime.min.replace(tzinfo=dt.UTC)
@@ -798,7 +798,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     value_fn=lambda coordinator, target: (
                         get_speedtest_data(coordinator, "latency")
                         if isinstance(
-                            coordinator, LinksysVelopDataUpdateCoordinatorMultiUse
+                            coordinator, LinksysVelopGeneralDataUpdateCoordinator
                         )
                         else None
                     ),
@@ -815,7 +815,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     value_fn=lambda coordinator, target: (
                         get_speedtest_enum(coordinator, "friendly_status")
                         if isinstance(
-                            coordinator, LinksysVelopDataUpdateCoordinatorMultiUse
+                            coordinator, LinksysVelopGeneralDataUpdateCoordinator
                         )
                         else None
                     ),
@@ -832,7 +832,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     value_fn=lambda coordinator, target: (
                         get_speedtest_enum(coordinator, "exit_code")
                         if isinstance(
-                            coordinator, LinksysVelopDataUpdateCoordinatorMultiUse
+                            coordinator, LinksysVelopGeneralDataUpdateCoordinator
                         )
                         else None
                     ),
@@ -850,7 +850,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     value_fn=lambda coordinator, target: (
                         get_speedtest_data(coordinator, "upload_bandwidth")
                         if isinstance(
-                            coordinator, LinksysVelopDataUpdateCoordinatorMultiUse
+                            coordinator, LinksysVelopGeneralDataUpdateCoordinator
                         )
                         else None
                     ),
@@ -928,18 +928,12 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
 )
 
 
-class LinksysVelopSensorEntity(SensorEntity):
-    """Base class representing a sensor entity."""
+class LinksysVelopSensorEntity(LinksysVelopGeneralCoordinatorEntity, SensorEntity):
+    """Linksys Velop sensor that uses multi use DataUpdateCoordinator."""
 
     entity_description: LinksysVelopSensorEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
     _unrecorded_attributes = frozenset({"devices"})
-
-
-class LinksysVelopSensorMultiUseEntity(
-    LinksysVelopSensorEntity, LinksysVelopMultiUseEntity
-):
-    """Linksys Velop sensor that uses multi use DataUpdateCoordinator."""
 
     @property
     @override
@@ -976,9 +970,6 @@ class LinksysVelopSensorMultiUseEntity(
                 ret = ret.value
 
         return ret
-
-
-type LinksysVelopSensorCoordinatorEntity = LinksysVelopSensorMultiUseEntity
 
 
 def _build_ethernet_port_descriptions(
@@ -1020,9 +1011,9 @@ def _build_ethernet_port_descriptions(
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopSensorEntityDescription],
-) -> tuple[LinksysVelopSensorCoordinatorEntity, ...]:
+) -> tuple[LinksysVelopSensorEntity, ...]:
     """Create the sensors listed in a plan.
 
     :param coordinator: The data update coordinator.
@@ -1030,7 +1021,7 @@ def _create_planned_entities(
     :returns: The initialised sensor entities.
     """
     return tuple(
-        LinksysVelopSensorMultiUseEntity(
+        LinksysVelopSensorEntity(
             entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,
@@ -1086,7 +1077,7 @@ def _make_ethernet_port_info_value_fn(
     """
 
     def value_fn(
-        coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+        coordinator: LinksysVelopGeneralDataUpdateCoordinator,
         target: TargetEntityType,
     ) -> StateType | dt.date | dt.datetime | Decimal:
         """Retrieve the specified attribute for the captured ethernet port.
@@ -1108,7 +1099,7 @@ def _make_ethernet_port_info_value_fn(
 
 
 def _plan_device_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopSensorEntityDescription]:
     """Plan sensors for the configured devices.
 
@@ -1116,7 +1107,7 @@ def _plan_device_entities(
     :returns: The device sensors to create and remove.
     """
     config_entry = coordinator.config_entry
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     placeholder_id = config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
 
     devices_by_id = (
@@ -1157,14 +1148,14 @@ def _plan_device_entities(
 
 
 def _plan_mesh_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopSensorEntityDescription]:
     """Plan sensors for the mesh.
 
     :param coordinator: The data update coordinator.
     :returns: The mesh sensors to create and remove.
     """
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     if mesh is None:
         return EntityPlan[LinksysVelopSensorEntityDescription](platform=ENTITY_DOMAIN)
 
@@ -1179,7 +1170,7 @@ def _plan_mesh_entities(
 
 
 def _plan_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     node_ids: set[str] | None = None,
 ) -> EntityPlan[LinksysVelopSensorEntityDescription]:
     """Plan sensors for the selected nodes.
@@ -1188,7 +1179,7 @@ def _plan_node_entities(
     :param node_ids: IDs to plan, or None to plan every current node.
     :returns: The node sensors to create and remove.
     """
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     if mesh is None:
         return EntityPlan[LinksysVelopSensorEntityDescription](platform=ENTITY_DOMAIN)
 
@@ -1227,7 +1218,7 @@ def _plan_node_entities(
 
 
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopSensorEntityDescription]:
     """Plan the mesh and device sensors.
 

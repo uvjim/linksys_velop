@@ -24,14 +24,14 @@ from .const import (
 )
 from .coordinator import (
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopDeviceTrackerDataUpdateCoordinator,
     get_mesh_device_for_config_entry,
 )
 from .entities import (
     EntityType,
+    LinksysVelopDeviceTrackerCoordinatorEntity,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
     TargetEntityType,
 )
 from .helpers import generate_unique_id
@@ -62,22 +62,23 @@ async def async_setup_entry(
     device: DeviceEntity | None
     device_trackers: list[LinksysVelopDeviceTrackerCoordinatorEntity] = []
     connections: set[tuple[str, str]] = set()
-    mesh_data = config_entry.runtime_data.coordinator.data.mesh
+    mesh_data = config_entry.runtime_data.coordinator_general.data
     if mesh_data is None:
         return
 
     for tracked_device in config_entry.options.get(CONF_DEVICE_TRACKERS, []):
+        device = next(
+            (d for d in mesh_data.devices if d.unique_id.value == tracked_device),
+            None,
+        )
         if (
-            device := next(
-                (d for d in mesh_data.devices if d.unique_id.value == tracked_device),
-                None,
-            )
-        ) is not None:
+            device is not None
+            and config_entry.runtime_data.coordinator_device_tracker is not None
+        ):
             device_trackers.append(
-                LinksysVelopDeviceTrackerMultiUseEntity(
-                    coordinator=config_entry.runtime_data.coordinator,
+                LinksysVelopDeviceTrackerEntity(
+                    coordinator=config_entry.runtime_data.coordinator_device_tracker,
                     description=LinksysVelopDeviceTrackerEntityDescription(
-                        entity_registry_enabled_default=True,
                         name=device.name.value,
                         key="",
                         target_type=EntityType.MESH,
@@ -120,22 +121,19 @@ async def async_setup_entry(
     async_add_entities(device_trackers)
 
 
-class LinksysVelopDeviceTrackerEntity(ScannerEntity):
-    """Base class representing a device tracker entity."""
-
-    entity_description: LinksysVelopDeviceTrackerEntityDescription
-    _entity_domain: str = ENTITY_DOMAIN
-
-
-class LinksysVelopDeviceTrackerMultiUseEntity(
-    LinksysVelopDeviceTrackerEntity, LinksysVelopMultiUseEntity
+class LinksysVelopDeviceTrackerEntity(
+    LinksysVelopDeviceTrackerCoordinatorEntity, ScannerEntity
 ):
     """Representation of a device tracker."""
+
+    _attr_entity_registry_enabled_default = True
+    entity_description: LinksysVelopDeviceTrackerEntityDescription
+    _entity_domain: str = ENTITY_DOMAIN
 
     def __init__(
         self,
         *,
-        coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+        coordinator: LinksysVelopDeviceTrackerDataUpdateCoordinator,
         description: LinksysVelopDeviceTrackerEntityDescription,
         entity_context: LinksysVelopEntityContext,
     ) -> None:
@@ -145,6 +143,7 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
             description=description,
             entity_context=entity_context,
         )
+
         self._is_connected: bool | None = None
         self._offline_first_seen: int | None = None
 
@@ -276,6 +275,3 @@ class LinksysVelopDeviceTrackerMultiUseEntity(
             self.entity_context.unique_id,
             self.entity_context.data.get("velop", {}).get("id"),
         )
-
-
-type LinksysVelopDeviceTrackerCoordinatorEntity = LinksysVelopDeviceTrackerMultiUseEntity

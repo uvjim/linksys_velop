@@ -2,6 +2,7 @@
 
 # region #-- imports --#
 import logging
+from abc import abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
@@ -32,7 +33,9 @@ from .const import (
     SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
 )
 from .coordinator import (
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopDataUpdateCoordinator,
+    LinksysVelopDeviceTrackerDataUpdateCoordinator,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .helpers import generate_unique_id
 from .logger import Logger
@@ -81,39 +84,14 @@ class LinksysVelopEntityDescription(EntityDescription):
     target_type: EntityType
 
 
-class LinksysVelopMultiUseEntity(
-    CoordinatorEntity[LinksysVelopDataUpdateCoordinatorMultiUse]
+class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
+    CoordinatorEntity[T]
 ):
-    """Representation of a Linksys Velop entity that uses the multi use DataUpdateCoordinator."""
+    """Representation of the base required for a Linksys Velop entity."""
 
+    entity_context: LinksysVelopEntityContext
     entity_description: LinksysVelopEntityDescription
     _attr_has_entity_name: bool = True
-    _entity_domain: str
-
-    def __init__(
-        self,
-        *,
-        coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
-        description: LinksysVelopEntityDescription,
-        entity_context: LinksysVelopEntityContext,
-    ) -> None:
-        """Initialise entity.
-
-        :param coordinator: The data coordinator for.
-        :param description: The entity description defining the entity's properties.
-        :param entity_context: The context providing unique identifiers and metadata.
-        """
-        super().__init__(coordinator)
-
-        self.entity_context = entity_context
-        if description is not None:
-            self.entity_description = description
-
-        self._attr_unique_id = generate_unique_id(
-            self.entity_context.unique_id, self.entity_description.name
-        )
-
-        self._attr_device_info = self._build_device_info()
 
     def __repr__(self) -> str:
 
@@ -226,77 +204,12 @@ class LinksysVelopMultiUseEntity(
 
         return DeviceInfo(**device_info)
 
-    def _get_target(self) -> TargetEntityType | None:
+    @abstractmethod
+    def _get_target(self) -> TargetEntityType:
         """Retrieve the target mesh entity for the current entity.
 
         :returns: The target mesh entity if found, otherwise None.
         """
-        mesh = self.coordinator.data.mesh
-        if mesh is None:
-            return None
-
-        target_type = self.entity_description.target_type
-        velop_id = self.entity_context.data.get("velop", {}).get("id")
-
-        if target_type in (EntityType.DEVICE, EntityType.NODE):
-            placeholder_id = self.coordinator.config_entry.data.get(
-                CONF_UI_PLACEHOLDER_DEVICE_ID
-            )
-            unique_id = (
-                self.entity_context.unique_id
-                if self.entity_context.unique_id != placeholder_id
-                else velop_id
-            )
-
-            if not unique_id:
-                return None
-
-            # search devices first, then nodes
-            return next(
-                (d for d in mesh.devices if d.unique_id.value == unique_id),
-                next((n for n in mesh.nodes if n.unique_id.value == unique_id), None),
-            )
-
-        if target_type == EntityType.MESH:
-            if not velop_id:
-                return mesh
-
-            return next(
-                (
-                    d
-                    for d in self.coordinator.data.device_tracker
-                    if d.unique_id.value == velop_id
-                ),
-                None,
-            )
-
-        return None
-
-    @override
-    async def async_added_to_hass(self) -> None:
-        """When entity is added to hass."""
-        await super().async_added_to_hass()
-
-        # region #-- create signal for updating the placeholder device --#
-        if self.entity_context.unique_id == self.coordinator.config_entry.data.get(
-            CONF_UI_PLACEHOLDER_DEVICE_ID
-        ):
-            self.async_on_remove(
-                async_dispatcher_connect(
-                    self.hass,
-                    SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
-                    self._handle_placeholder_device_update,
-                )
-            )
-        # endregion
-
-    def _handle_placeholder_device_update(self, velop_id: str | None) -> None:
-        """Update the placeholder device context data.
-
-        :param velop_id: unique ID of the device as provided by the mesh.
-        """
-
-        self.entity_context.data.update({"velop": {"id": velop_id}})
 
     @property
     @override
@@ -335,6 +248,137 @@ class LinksysVelopMultiUseEntity(
         # apply any extra availability rule defined for this entity
         availability_fn = self.entity_description.availability_fn
         return availability_fn is None or availability_fn(target)
+
+
+class LinksysVelopDeviceTrackerCoordinatorEntity(
+    LinksysVelopBaseCoordinatorEntity[LinksysVelopDeviceTrackerDataUpdateCoordinator],
+):
+    """Representation of a Linksys Velop entity that uses the device tracker DataUpdateCoordinator."""
+
+    def __init__(
+        self,
+        *,
+        coordinator: LinksysVelopDeviceTrackerDataUpdateCoordinator,
+        description: LinksysVelopEntityDescription,
+        entity_context: LinksysVelopEntityContext,
+    ) -> None:
+        """Initialise entity.
+
+        :param coordinator: The data coordinator for.
+        :param description: The entity description defining the entity's properties.
+        :param entity_context: The context providing unique identifiers and metadata.
+        """
+        super().__init__(coordinator)
+
+        self.entity_context = entity_context
+        if description is not None:
+            self.entity_description = description
+
+        self._attr_device_info = self._build_device_info()
+
+    def _get_target(self) -> TargetEntityType:
+
+        devices = self.coordinator.data
+        if devices is None:
+            return None
+
+        velop_id = self.entity_context.data.get("velop", {}).get("id")
+        return next(
+            (d for d in devices if d.unique_id.value == velop_id),
+            None,
+        )
+
+
+class LinksysVelopGeneralCoordinatorEntity(
+    LinksysVelopBaseCoordinatorEntity[LinksysVelopGeneralDataUpdateCoordinator]
+):
+    """Representation of a Linksys Velop entity that uses the multi use DataUpdateCoordinator."""
+
+    _entity_domain: str
+
+    def __init__(
+        self,
+        *,
+        coordinator: LinksysVelopGeneralDataUpdateCoordinator,
+        description: LinksysVelopEntityDescription,
+        entity_context: LinksysVelopEntityContext,
+    ) -> None:
+        """Initialise entity.
+
+        :param coordinator: The data coordinator for.
+        :param description: The entity description defining the entity's properties.
+        :param entity_context: The context providing unique identifiers and metadata.
+        """
+        super().__init__(coordinator)
+
+        self.entity_context = entity_context
+        if description is not None:
+            self.entity_description = description
+
+        self._attr_unique_id = generate_unique_id(
+            self.entity_context.unique_id, self.entity_description.name
+        )
+
+        self._attr_device_info = self._build_device_info()
+
+    def _get_target(self) -> TargetEntityType:
+
+        mesh = self.coordinator.data
+        if mesh is None:
+            return None
+
+        target_type = self.entity_description.target_type
+        velop_id = self.entity_context.data.get("velop", {}).get("id")
+
+        if target_type in (EntityType.DEVICE, EntityType.NODE):
+            placeholder_id = self.coordinator.config_entry.data.get(
+                CONF_UI_PLACEHOLDER_DEVICE_ID
+            )
+            unique_id = (
+                self.entity_context.unique_id
+                if self.entity_context.unique_id != placeholder_id
+                else velop_id
+            )
+
+            if not unique_id:
+                return None
+
+            # search devices first, then nodes
+            return next(
+                (d for d in mesh.devices if d.unique_id.value == unique_id),
+                next((n for n in mesh.nodes if n.unique_id.value == unique_id), None),
+            )
+
+        if target_type == EntityType.MESH:
+            return mesh
+
+        return None
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """When entity is added to hass."""
+        await super().async_added_to_hass()
+
+        # region #-- create signal for updating the placeholder device --#
+        if self.entity_context.unique_id == self.coordinator.config_entry.data.get(
+            CONF_UI_PLACEHOLDER_DEVICE_ID
+        ):
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass,
+                    SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
+                    self._handle_placeholder_device_update,
+                )
+            )
+        # endregion
+
+    def _handle_placeholder_device_update(self, velop_id: str | None) -> None:
+        """Update the placeholder device context data.
+
+        :param velop_id: unique ID of the device as provided by the mesh.
+        """
+
+        self.entity_context.data.update({"velop": {"id": velop_id}})
 
 
 def build_entity_plan[DescriptionT: LinksysVelopEntityDescription](
@@ -398,7 +442,7 @@ def combine_entity_plans[DescriptionT: LinksysVelopEntityDescription](
 
 
 def get_node_picture(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse, target: TargetEntityType
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator, target: TargetEntityType
 ) -> str | None:
     """Retrieve the path to the icon to show for a node.
 

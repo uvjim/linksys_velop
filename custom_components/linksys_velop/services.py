@@ -383,7 +383,7 @@ async def _async_service_call(hass: HomeAssistant, call: ServiceCall) -> None:
 
     _LOGGER.debug("entered, call: %s", call)
     _LOGGER.debug("using %s", config_entry.runtime_data.api)
-    mesh_data = config_entry.runtime_data.coordinator.data.mesh
+    mesh_data = config_entry.runtime_data.coordinator_general.data
     if mesh_data is None:
         raise HomeAssistantError(
             translation_domain=DOMAIN,

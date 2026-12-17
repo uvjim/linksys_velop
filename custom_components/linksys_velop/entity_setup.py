@@ -7,9 +7,8 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import (
-    CoordinatorTimers,
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .entities import (
     EntityPlan,
@@ -25,15 +24,15 @@ class PlannedEntityPlatform[DescriptionT: LinksysVelopEntityDescription]:
 
     platform: str
     plan_static_entities: Callable[
-        [LinksysVelopDataUpdateCoordinatorMultiUse], EntityPlan[DescriptionT]
+        [LinksysVelopGeneralDataUpdateCoordinator], EntityPlan[DescriptionT]
     ]
     create_entities: Callable[
-        [LinksysVelopDataUpdateCoordinatorMultiUse, EntityPlan[DescriptionT]],
+        [LinksysVelopGeneralDataUpdateCoordinator, EntityPlan[DescriptionT]],
         Sequence[Entity],
     ]
     plan_node_entities: (
         Callable[
-            [LinksysVelopDataUpdateCoordinatorMultiUse, set[str]],
+            [LinksysVelopGeneralDataUpdateCoordinator, set[str]],
             EntityPlan[DescriptionT],
         ]
         | None
@@ -52,12 +51,12 @@ def setup_entity_platform[DescriptionT: LinksysVelopEntityDescription](
     :param async_add_entities: Home Assistant's entity creation callback.
     :param planned: The planning and creation functions for a plan-based platform.
     """
-    coordinator = config_entry.runtime_data.coordinator
+    coordinator = config_entry.runtime_data.coordinator_general
     known_nodes: set[str] = set()
 
     # find the mesh units that have an id, if mesh data is available
     def current_node_ids() -> set[str]:
-        mesh = coordinator.data.mesh
+        mesh = coordinator.data
         if mesh is None:
             return set()
         return {
@@ -116,8 +115,4 @@ def setup_entity_platform[DescriptionT: LinksysVelopEntityDescription](
             async_add_entities(entities)
 
     # check for new nodes on mesh updates and stop listening when the entry unloads
-    config_entry.async_on_unload(
-        coordinator.add_listener_for_timer_type(
-            CoordinatorTimers.MESH, create_new_nodes
-        )
-    )
+    config_entry.async_on_unload(coordinator.async_add_listener(create_new_nodes))

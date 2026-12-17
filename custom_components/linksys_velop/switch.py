@@ -18,16 +18,13 @@ from pyvelop.mesh_entity import DeviceEntity, ParentalControl, Weekdays
 
 from . import LinksysVelopConfigEntry
 from .const import CONF_UI_DEVICES
-from .coordinator import (
-    CoordinatorTimers,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
-)
+from .coordinator import LinksysVelopGeneralDataUpdateCoordinator
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
@@ -225,17 +222,11 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSwitchEntityDescription, ...]] = (
 )
 
 
-class LinksysVelopSwitchEntity(SwitchEntity):
-    """Base class representing a button entity."""
+class LinksysVelopSwitchEntity(LinksysVelopGeneralCoordinatorEntity, SwitchEntity):
+    """Linksys Velop switch that uses the multi use DataUpdateCoordinator."""
 
     entity_description: LinksysVelopSwitchEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
-
-
-class LinksysVelopSwitchMultiUseEntity(
-    LinksysVelopSwitchEntity, LinksysVelopMultiUseEntity
-):
-    """Linksys Velop switch that uses the multi use DataUpdateCoordinator."""
 
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -246,7 +237,7 @@ class LinksysVelopSwitchMultiUseEntity(
             target if not isinstance(target, MeshSnapshot) else self.coordinator.api,
             True,
         )
-        await self.coordinator.async_force_refresh(CoordinatorTimers.MESH)
+        await self.coordinator.async_refresh()
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -257,7 +248,7 @@ class LinksysVelopSwitchMultiUseEntity(
             target if not isinstance(target, MeshSnapshot) else self.coordinator.api,
             False,
         )
-        await self.coordinator.async_force_refresh(CoordinatorTimers.MESH)
+        await self.coordinator.async_refresh()
 
     @property
     @override
@@ -291,11 +282,8 @@ class LinksysVelopSwitchMultiUseEntity(
         return ret
 
 
-type LinksysVelopSwitchCoordinatorEntity = LinksysVelopSwitchMultiUseEntity
-
-
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopSwitchEntityDescription]:
     """Plan mesh and device switches.
 
@@ -303,7 +291,7 @@ def _plan_static_entities(
     :returns: The switches to create and remove.
     """
     config = coordinator.config_entry
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     plans = [
         build_entity_plan(
             platform=ENTITY_DOMAIN,
@@ -333,9 +321,9 @@ def _plan_static_entities(
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopSwitchEntityDescription],
-) -> tuple[LinksysVelopSwitchCoordinatorEntity, ...]:
+) -> tuple[LinksysVelopSwitchEntity, ...]:
     """Create switches from a plan.
 
     :param coordinator: The data update coordinator.
@@ -343,7 +331,7 @@ def _create_planned_entities(
     :returns: The planned switches.
     """
     return tuple(
-        LinksysVelopSwitchMultiUseEntity(
+        LinksysVelopSwitchEntity(
             entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,

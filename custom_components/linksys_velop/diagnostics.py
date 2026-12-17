@@ -22,7 +22,9 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for the config entry."""
 
-    mesh_snapshot: MeshSnapshot | None = config_entry.runtime_data.coordinator.data.mesh
+    mesh_snapshot: MeshSnapshot | None = (
+        config_entry.runtime_data.coordinator_general.data
+    )
 
     # create generic details
     to_redact: set[str] = {
