@@ -62,7 +62,7 @@ class LinksysVelopButtonEntityDescription(
 
     name: str = field()
     press_fn: Callable[
-        [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType],
+        [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType, bool],
         Awaitable[None],
     ]
 
@@ -70,28 +70,37 @@ class LinksysVelopButtonEntityDescription(
 async def async_delete_device(
     coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     device: TargetEntityType,
+    is_placeholder: bool,
 ) -> None:
     """Delete the device.
 
     :param coordinator: The data update coordinator used to refresh the mesh state.
     :param device: The mesh device entity to be deleted.
+    :param is_placeholder: Whether the placeholder button was pressed.
     """
     if not isinstance(device, DeviceEntity):
         return
 
+    device_id = device.unique_id.value
     await device.async_delete()
-    coordinator.async_set_placeholder_device(None)
+
+    # only clear the placeholder device if it still has the deleted device selected
+    if is_placeholder and coordinator.selected_placeholder_velop_id == device_id:
+        coordinator.async_set_placeholder_device(None)
+
     await coordinator.async_refresh()
 
 
 async def async_restart_node(
     _: LinksysVelopGeneralDataUpdateCoordinator,
     node: TargetEntityType,
+    _is_placeholder: bool,
 ) -> None:
     """Restart the node.
 
     :param _: Unused data update coordinator used to refresh the mesh state.
     :param node: The mesh node entity to be restarted.
+    :param _is_placeholder: Unused boolean denoting whether the placeholder button was pressed.
     """
 
     if not isinstance(node, NodeEntity):
@@ -103,11 +112,13 @@ async def async_restart_node(
 async def async_restart_primary_node(
     coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
+    _is_placeholder: bool,
 ) -> None:
     """Restart the primary node.
 
     :param coordinator: The data update coordinator used to refresh the mesh state.
     :param _: Unused target entity type.
+    :param _is_placeholder: Unused boolean denoting whether the placeholder button was pressed.
     """
 
     config_entry: LinksysVelopConfigEntry = coordinator.config_entry
@@ -139,6 +150,7 @@ async def async_restart_primary_node(
 async def async_start_channel_scan(
     coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
+    _is_placeholder: bool,
 ) -> None:
     """Start the channel scan.
 
@@ -146,6 +158,7 @@ async def async_start_channel_scan(
 
     :param coordinator: The data update coordinator used to refresh the mesh state.
     :param _: Unused target entity type.
+    :param _is_placeholder: Unused boolean denoting whether the placeholder button was pressed.
     """
 
     # flag as an intensive task running
@@ -177,11 +190,13 @@ async def async_start_channel_scan(
 async def async_start_check_for_updates(
     coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
+    _is_placeholder: bool,
 ) -> None:
     """Start checking for updates.
 
     :param coordinator: The data update coordinator used to refresh the mesh state.
     :param _: Unused target entity type.
+    :param _is_placeholder: Unused boolean denoting whether the placeholder button was pressed.
     """
 
     await coordinator.api.async_check_for_updates()
@@ -190,11 +205,13 @@ async def async_start_check_for_updates(
 async def async_start_speedtest(
     coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
+    _is_placeholder: bool,
 ) -> None:
     """Start a Speedtest.
 
     :param coordinator: The data update coordinator used to refresh the mesh state.
     :param _: Unused target entity type.
+    :param _is_placeholder: Unused boolean denoting whether the placeholder button was pressed.
     """
 
     def _handle_updates(progress: SpeedtestResult) -> None:
@@ -310,7 +327,11 @@ class LinksysVelopButtonEntity(LinksysVelopGeneralCoordinatorEntity, ButtonEntit
     @override
     async def async_press(self) -> None:
 
-        await self.entity_description.press_fn(self.coordinator, self._get_target())
+        await self.entity_description.press_fn(
+            self.coordinator,
+            self._get_target(),
+            self.is_placeholder,
+        )
 
 
 def _plan_static_entities(
