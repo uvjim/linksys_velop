@@ -6,7 +6,7 @@ from abc import abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
-from typing import Any, override
+from typing import override
 
 from homeassistant.helpers.device_registry import (
     CONNECTION_NETWORK_MAC,
@@ -65,14 +65,6 @@ class EntityPlan[DescriptionT: LinksysVelopEntityDescription]:
 
 
 @dataclass(frozen=True, kw_only=True)
-class LinksysVelopEntityContext:
-    """Representation of details for the context of the entity type."""
-
-    data: dict[str, Any] = field(default_factory=dict)
-    unique_id: str
-
-
-@dataclass(frozen=True, kw_only=True)
 class LinksysVelopEntityDescription(EntityDescription):
     """Describes Velop switch entity."""
 
@@ -89,13 +81,14 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
 ):
     """Representation of the base required for a Linksys Velop entity."""
 
-    entity_context: LinksysVelopEntityContext
-    entity_description: LinksysVelopEntityDescription
     _attr_has_entity_name: bool = True
+    _target_id: str
+    entity_description: LinksysVelopEntityDescription
+    is_placeholder: bool = False
 
     def __repr__(self) -> str:
 
-        return f"{self.__class__.__name__}: {self.entity_context.unique_id} : { self.entity_description.name }"
+        return f"{self.__class__.__name__}: {self._target_id} : { self.entity_description.name }"
 
     def _build_device_info(self) -> DeviceInfo | None:
         """Construct the DeviceInfo object based on target type.
@@ -110,7 +103,7 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
             device_info = {
                 "configuration_url": f"http://{self.coordinator.api.connected_node}",
                 "entry_type": DeviceEntryType.SERVICE,
-                "identifiers": {(DOMAIN, self.entity_context.unique_id)},
+                "identifiers": {(DOMAIN, self.coordinator.config_entry.entry_id)},
                 "manufacturer": PYVELOP_AUTHOR,
                 "model": f"{PYVELOP_NAME} ({PYVELOP_VERSION})",
                 "name": "Mesh",
@@ -118,10 +111,6 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
             }
         elif target_type in (EntityType.DEVICE, EntityType.NODE):
             target = self._get_target()
-            placeholder_id = self.coordinator.config_entry.data.get(
-                CONF_UI_PLACEHOLDER_DEVICE_ID
-            )
-            is_placeholder = self.entity_context.unique_id == placeholder_id
             if isinstance(target, DeviceEntity) or target is None:
                 if target is not None:
                     tracked_device_id = target.unique_id.value
@@ -134,20 +123,20 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
                         None,
                     )
                 device_info = {
-                    "identifiers": {(DOMAIN, str(self.entity_context.unique_id))},
+                    "identifiers": {(DOMAIN, self._target_id)},
                     "manufacturer": (
                         str(target.manufacturer)
-                        if target and target.manufacturer and not is_placeholder
+                        if target and target.manufacturer and not self.is_placeholder
                         else None
                     ),
                     "model": (
                         str(target.model)
-                        if target and target.model and not is_placeholder
+                        if target and target.model and not self.is_placeholder
                         else None
                     ),
                     "name": (
                         str(target.name)
-                        if target and not is_placeholder
+                        if target and not self.is_placeholder
                         else DEF_PLACEHOLDER_DEVICE_NAME
                     ),
                 }
@@ -194,8 +183,7 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
             CONF_DEVICE_TRACKERS, []
         )
         has_tracker_ui_device_conflict = target_type == EntityType.DEVICE and (
-            self.entity_context.unique_id in tracker_ids
-            or tracked_device_id in tracker_ids
+            self._target_id in tracker_ids or tracked_device_id in tracker_ids
         )
 
         # add MAC connections
@@ -260,19 +248,19 @@ class LinksysVelopDeviceTrackerCoordinatorEntity(
         *,
         coordinator: LinksysVelopDeviceTrackerDataUpdateCoordinator,
         description: LinksysVelopEntityDescription,
-        entity_context: LinksysVelopEntityContext,
+        target_id: str,
     ) -> None:
         """Initialise entity.
 
         :param coordinator: The data coordinator for.
         :param description: The entity description defining the entity's properties.
-        :param entity_context: The context providing unique identifiers and metadata.
+        :param target_id: Stable target identifier: mesh entities use the config entry entry ID,
+            devices or nodes use the Velop ID, the placeholder device uses the placeholder ID.
         """
-        super().__init__(coordinator)
+        self._target_id = target_id
+        self.entity_description = description
 
-        self.entity_context = entity_context
-        if description is not None:
-            self.entity_description = description
+        super().__init__(coordinator, target_id)
 
         self._attr_device_info = self._build_device_info()
 
@@ -282,9 +270,8 @@ class LinksysVelopDeviceTrackerCoordinatorEntity(
         if devices is None:
             return None
 
-        velop_id = self.entity_context.data.get("velop", {}).get("id")
         return next(
-            (d for d in devices if d.unique_id.value == velop_id),
+            (d for d in devices if d.unique_id.value == self.coordinator_context),
             None,
         )
 
@@ -301,22 +288,34 @@ class LinksysVelopGeneralCoordinatorEntity(
         *,
         coordinator: LinksysVelopGeneralDataUpdateCoordinator,
         description: LinksysVelopEntityDescription,
-        entity_context: LinksysVelopEntityContext,
+        target_id: str,
     ) -> None:
         """Initialise entity.
 
         :param coordinator: The data coordinator for.
         :param description: The entity description defining the entity's properties.
-        :param entity_context: The context providing unique identifiers and metadata.
+        :param target_id: Stable target identifier: mesh entities use the config entry entry ID,
+            devices or nodes use the Velop ID, the placeholder device uses the placeholder ID.
         """
-        super().__init__(coordinator)
+        self._target_id = target_id
+        self.entity_description = description
+        self.is_placeholder = (
+            description.target_type == EntityType.DEVICE
+            and target_id
+            == coordinator.config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
+        )
+        self._selected_velop_id: str | None = None
+        velop_id = (
+            target_id
+            if description.target_type in (EntityType.DEVICE, EntityType.NODE)
+            and not self.is_placeholder
+            else None
+        )
 
-        self.entity_context = entity_context
-        if description is not None:
-            self.entity_description = description
+        super().__init__(coordinator, context=velop_id)
 
         self._attr_unique_id = generate_unique_id(
-            self.entity_context.unique_id, self.entity_description.name
+            self._target_id, self.entity_description.name
         )
 
         self._attr_device_info = self._build_device_info()
@@ -328,29 +327,30 @@ class LinksysVelopGeneralCoordinatorEntity(
             return None
 
         target_type = self.entity_description.target_type
-        velop_id = self.entity_context.data.get("velop", {}).get("id")
-
-        if target_type in (EntityType.DEVICE, EntityType.NODE):
-            placeholder_id = self.coordinator.config_entry.data.get(
-                CONF_UI_PLACEHOLDER_DEVICE_ID
-            )
-            unique_id = (
-                self.entity_context.unique_id
-                if self.entity_context.unique_id != placeholder_id
-                else velop_id
-            )
-
-            if not unique_id:
-                return None
-
-            # search devices first, then nodes
-            return next(
-                (d for d in mesh.devices if d.unique_id.value == unique_id),
-                next((n for n in mesh.nodes if n.unique_id.value == unique_id), None),
-            )
 
         if target_type == EntityType.MESH:
             return mesh
+
+        if target_type in (EntityType.DEVICE, EntityType.NODE):
+            velop_id = (
+                self._selected_velop_id
+                if self.is_placeholder
+                else self.coordinator_context
+            )
+            if not velop_id:
+                return None
+
+            device = next(
+                (d for d in mesh.devices if d.unique_id.value == velop_id),
+                None,
+            )
+            if device is not None:
+                return device
+
+            return next(
+                (n for n in mesh.nodes if n.unique_id.value == velop_id),
+                None,
+            )
 
         return None
 
@@ -360,9 +360,7 @@ class LinksysVelopGeneralCoordinatorEntity(
         await super().async_added_to_hass()
 
         # region #-- create signal for updating the placeholder device --#
-        if self.entity_context.unique_id == self.coordinator.config_entry.data.get(
-            CONF_UI_PLACEHOLDER_DEVICE_ID
-        ):
+        if self.is_placeholder:
             self.async_on_remove(
                 async_dispatcher_connect(
                     self.hass,
@@ -373,12 +371,13 @@ class LinksysVelopGeneralCoordinatorEntity(
         # endregion
 
     def _handle_placeholder_device_update(self, velop_id: str | None) -> None:
-        """Update the placeholder device context data.
+        """Update the Velop device selected for the placeholder.
 
         :param velop_id: unique ID of the device as provided by the mesh.
         """
 
-        self.entity_context.data.update({"velop": {"id": velop_id}})
+        self._selected_velop_id = velop_id
+        self.async_write_ha_state()
 
 
 def build_entity_plan[DescriptionT: LinksysVelopEntityDescription](

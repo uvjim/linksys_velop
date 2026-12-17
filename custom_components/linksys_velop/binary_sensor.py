@@ -29,7 +29,6 @@ from .coordinator import (
 from .entities import (
     EntityPlan,
     EntityType,
-    LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopGeneralCoordinatorEntity,
     build_entity_plan,
@@ -499,9 +498,9 @@ def _create_planned_entities(
     """
     return tuple(
         LinksysVelopBinarySensorEntity(
-            entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,
+            target_id=target_id,
         )
         for target_id, description in plan.create
     )

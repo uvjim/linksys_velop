@@ -23,7 +23,6 @@ from .coordinator import LinksysVelopGeneralDataUpdateCoordinator
 from .entities import (
     EntityPlan,
     EntityType,
-    LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
@@ -199,9 +198,9 @@ def _create_planned_entities(
     """
     return tuple(
         LinksysVelopUpdateEntity(
-            entity_context=LinksysVelopEntityContext(unique_id=node_id),
             coordinator=coordinator,
             description=description,
+            target_id=node_id,
         )
         for node_id, description in plan.create
     )
