@@ -353,14 +353,14 @@ async def async_setup_entry(
     if coordinator_device_tracker is not None:
         if (mesh_data := coordinator_general.data) is not None:
             available_ids = {
-                device_id.strip().lower()
+                device_id
                 for device in mesh_data.devices
                 if (device_id := device.unique_id.value) is not None
             }
             missing_ids = tuple(
                 tracker_id
                 for tracker_id in config_entry.options.get(CONF_DEVICE_TRACKERS, [])
-                if tracker_id.strip().lower() not in available_ids
+                if tracker_id not in available_ids
             )
             if missing_ids:
                 handle_missing_trackers(hass, config_entry, missing_ids)
