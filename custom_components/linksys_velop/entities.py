@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from typing import override
 
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
     CONNECTION_NETWORK_MAC,
     DeviceEntryType,
@@ -370,6 +371,7 @@ class LinksysVelopGeneralCoordinatorEntity(
             )
         # endregion
 
+    @callback
     def _handle_placeholder_device_update(self, velop_id: str | None) -> None:
         """Update the Velop device selected for the placeholder.
 
