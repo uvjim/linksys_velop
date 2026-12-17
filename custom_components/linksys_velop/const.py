@@ -66,7 +66,4 @@ try:
 except PackageNotFoundError:
     pass
 
-
-SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE: str = f"{DOMAIN}_ui_placeholder_update"
-
 ST_IGD: str = "urn:schemas-upnp-org:device:InternetGatewayDevice:2"

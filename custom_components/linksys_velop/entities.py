@@ -8,13 +8,11 @@ from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from typing import override
 
-from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
     CONNECTION_NETWORK_MAC,
     DeviceEntryType,
     DeviceInfo,
 )
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -31,7 +29,6 @@ from .const import (
     PYVELOP_AUTHOR,
     PYVELOP_NAME,
     PYVELOP_VERSION,
-    SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
 )
 from .coordinator import (
     LinksysVelopDataUpdateCoordinator,
@@ -305,7 +302,6 @@ class LinksysVelopGeneralCoordinatorEntity(
             and target_id
             == coordinator.config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
         )
-        self._selected_velop_id: str | None = None
         velop_id = (
             target_id
             if description.target_type in (EntityType.DEVICE, EntityType.NODE)
@@ -334,7 +330,7 @@ class LinksysVelopGeneralCoordinatorEntity(
 
         if target_type in (EntityType.DEVICE, EntityType.NODE):
             velop_id = (
-                self._selected_velop_id
+                self.coordinator.selected_placeholder_velop_id
                 if self.is_placeholder
                 else self.coordinator_context
             )
@@ -354,32 +350,6 @@ class LinksysVelopGeneralCoordinatorEntity(
             )
 
         return None
-
-    @override
-    async def async_added_to_hass(self) -> None:
-        """When entity is added to hass."""
-        await super().async_added_to_hass()
-
-        # region #-- create signal for updating the placeholder device --#
-        if self.is_placeholder:
-            self.async_on_remove(
-                async_dispatcher_connect(
-                    self.hass,
-                    SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
-                    self._handle_placeholder_device_update,
-                )
-            )
-        # endregion
-
-    @callback
-    def _handle_placeholder_device_update(self, velop_id: str | None) -> None:
-        """Update the Velop device selected for the placeholder.
-
-        :param velop_id: unique ID of the device as provided by the mesh.
-        """
-
-        self._selected_velop_id = velop_id
-        self.async_write_ha_state()
 
 
 def build_entity_plan[DescriptionT: LinksysVelopEntityDescription](

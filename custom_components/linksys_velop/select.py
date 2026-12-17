@@ -10,7 +10,6 @@ from typing import Any, override
 from homeassistant.components.select import DOMAIN as ENTITY_DOMAIN
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.translation import async_translate_state
@@ -22,7 +21,6 @@ from .const import (
     CONF_UI_DEVICES,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DOMAIN,
-    SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
 )
 from .coordinator import (
     LinksysVelopConfigEntry,
@@ -203,7 +201,7 @@ async def async_update_placeholder_device(
     target: TargetEntityType,
     option: str,
 ) -> None:
-    """Calculate the new placeholder device ID and send the signal.
+    """Calculate and update the placeholder device ID.
 
     :param coordinator: The data update coordinator used to refresh the mesh state.
     :param _: Unused `DeviceEntity` currently in use by the placeholder.
@@ -237,9 +235,7 @@ async def async_update_placeholder_device(
             break
 
     if velop_id:
-        async_dispatcher_send(
-            coordinator.hass, SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE, velop_id
-        )
+        coordinator.async_set_placeholder_device(velop_id)
 
 
 ENTITIES: Mapping[str, tuple[LinksysVelopSelectEntityDescription, ...]] = (
@@ -298,7 +294,11 @@ class LinksysVelopSelectEntity(LinksysVelopGeneralCoordinatorEntity, SelectEntit
         if self.entity_description.value_fn is not None:
             return self.entity_description.value_fn(
                 mesh_data,
-                self._selected_velop_id,
+                (
+                    self.coordinator.selected_placeholder_velop_id
+                    if self.is_placeholder
+                    else None
+                ),
             )
         elif self.entity_description.key:
             ret: Any | None = getattr(

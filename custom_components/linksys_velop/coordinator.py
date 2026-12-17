@@ -12,7 +12,7 @@ from typing import override
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryError,
@@ -304,8 +304,20 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
         # data from setup, acts as a flag - reset after it is used
         self._setup_data: MeshSnapshot | None = None
 
+        # remember which device is shown by the placeholder
+        self.selected_placeholder_velop_id: str | None = None
+
         # devices that we're waiting on an IP for before sending an event
         self._waiting_for_ip: set[str] = set()
+
+    @callback
+    def async_set_placeholder_device(self, velop_id: str | None) -> None:
+        """Set the device shown by the placeholder and update its entities.
+
+        :param velop_id: The mesh device ID, or None to clear the selection.
+        """
+        self.selected_placeholder_velop_id = velop_id
+        self.async_update_listeners()
 
     def _dispatch_new_entities(
         self,
