@@ -27,7 +27,6 @@ from .const import (
     DEF_ALLOW_MESH_REBOOT,
     DEF_EVENTS_OPTIONS,
     DOMAIN,
-    SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
     EventSubTypes,
 )
 from .coordinator import (
@@ -81,7 +80,7 @@ async def async_delete_device(
         return
 
     await device.async_delete()
-    async_dispatcher_send(coordinator.hass, SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE, None)
+    coordinator.async_set_placeholder_device(None)
     await coordinator.async_refresh()
 
 
