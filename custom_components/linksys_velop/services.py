@@ -64,7 +64,7 @@ def _get_device(mesh: MeshSnapshot, value: str) -> tuple[DeviceEntity, ...] | No
         ret = tuple(
             device
             for device in mesh.devices
-            if getattr(device, "unique_id", "").lower() == value.lower()
+            if device.unique_id.value == value
         )
     except ValueError:
         ret = tuple(

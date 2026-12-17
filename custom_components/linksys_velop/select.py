@@ -224,7 +224,7 @@ async def async_update_placeholder_device(
     # find the first device that matches the search criteria
     velop_id = None
     for dev in coordinator.data.devices:
-        match_against = [dev.name.lower(), str(dev.unique_id)]
+        match_against = [dev.name.lower()]
 
         # append IP if we are in "Empty Name" mode and device has an IP
         if option.startswith(f"{EMPTY_NAME} (") and dev.status:
@@ -232,7 +232,7 @@ async def async_update_placeholder_device(
             if adi and adi.ip:
                 match_against.append(adi.ip)
 
-        if match_on_lower in match_against:
+        if match_on == dev.unique_id.value or match_on_lower in match_against:
             velop_id = dev.unique_id.value
             break
 
