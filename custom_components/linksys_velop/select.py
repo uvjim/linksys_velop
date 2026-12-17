@@ -25,16 +25,15 @@ from .const import (
     SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE,
 )
 from .coordinator import (
-    CoordinatorTimers,
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
@@ -56,17 +55,17 @@ class LinksysVelopSelectEntityDescription(
 
     name: str = field()
     options_fn: (
-        Callable[[LinksysVelopDataUpdateCoordinatorMultiUse], Iterable[str]] | None
+        Callable[[LinksysVelopGeneralDataUpdateCoordinator], Iterable[str]] | None
     ) = None
     pic_fn: (
         Callable[
-            [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType], str | None
+            [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType], str | None
         ]
         | None
     ) = None
     set_fn: (
         Callable[
-            [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType, str],
+            [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType, str],
             Awaitable[None],
         ]
         | None
@@ -90,7 +89,7 @@ def get_current_reboot_schedule(mesh: MeshSnapshot, *args) -> str | None:
 
 
 def get_placeholder_device_options(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> Mapping[str, str]:
     """Retrieve the list of device options available for the placeholder device.
 
@@ -98,7 +97,7 @@ def get_placeholder_device_options(
     :returns: Mapping containing the unique IDs and display names.
     """
 
-    mesh_data: MeshSnapshot | None = coordinator.data.mesh
+    mesh_data: MeshSnapshot | None = coordinator.data
     if mesh_data is None:
         return {}
 
@@ -118,7 +117,7 @@ def get_placeholder_device_options(
 
 
 def get_device_icon(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     target: TargetEntityType,
 ) -> str | None:
     """Retrieve the path to the icon to show for target.
@@ -162,7 +161,7 @@ def get_device_icon_options(
 
 
 async def async_update_device_icon(
-    _: LinksysVelopDataUpdateCoordinatorMultiUse,
+    _: LinksysVelopGeneralDataUpdateCoordinator,
     target: TargetEntityType,
     option: str,
 ) -> None:
@@ -181,7 +180,7 @@ async def async_update_device_icon(
 
 
 async def async_update_reboot_schedule(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
     option: str,
 ) -> None:
@@ -201,7 +200,7 @@ async def async_update_reboot_schedule(
 
 
 async def async_update_placeholder_device(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     target: TargetEntityType,
     option: str,
 ) -> None:
@@ -212,7 +211,7 @@ async def async_update_placeholder_device(
     :param option: Currently selected option.
     """
 
-    if not coordinator.data.mesh:
+    if not coordinator.data:
         return
 
     # extract the actual name/ID from the option string
@@ -225,7 +224,7 @@ async def async_update_placeholder_device(
 
     # find the first device that matches the search criteria
     velop_id = None
-    for dev in coordinator.data.mesh.devices:
+    for dev in coordinator.data.devices:
         match_against = [dev.name.lower(), str(dev.unique_id)]
 
         # append IP if we are in "Empty Name" mode and device has an IP
@@ -283,7 +282,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSelectEntityDescription, ...]] = (
 )
 
 
-class LinksysVelopSelectEntity(LinksysVelopMultiUseEntity, SelectEntity):
+class LinksysVelopSelectEntity(LinksysVelopGeneralCoordinatorEntity, SelectEntity):
     """Linksys Velop select entity."""
 
     entity_description: LinksysVelopSelectEntityDescription
@@ -293,7 +292,7 @@ class LinksysVelopSelectEntity(LinksysVelopMultiUseEntity, SelectEntity):
     @override
     def current_option(self) -> str | None:
 
-        mesh_data = self.coordinator.data.mesh
+        mesh_data = self.coordinator.data
         if mesh_data is None:
             return
 
@@ -328,7 +327,7 @@ class LinksysVelopSelectEntity(LinksysVelopMultiUseEntity, SelectEntity):
     def options(self) -> list[str]:
 
         ret: list[str] = []
-        mesh_data = self.coordinator.data.mesh
+        mesh_data = self.coordinator.data
         if mesh_data is None:
             return ret
 
@@ -353,13 +352,13 @@ class LinksysVelopSelectEntity(LinksysVelopMultiUseEntity, SelectEntity):
                 option,
             )
             # refresh the data
-            await self.coordinator.async_force_refresh(CoordinatorTimers.MESH)
+            await self.coordinator.async_refresh()
         else:
             await super().async_select_option(option)
 
 
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopSelectEntityDescription]:
     """Plan mesh and device selects.
 
@@ -367,7 +366,7 @@ def _plan_static_entities(
     :returns: The selects to create and remove.
     """
     config = coordinator.config_entry
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     if mesh is None:
         return EntityPlan(platform=ENTITY_DOMAIN)
 
@@ -424,7 +423,7 @@ def _plan_static_entities(
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopSelectEntityDescription],
 ) -> tuple[LinksysVelopSelectEntity, ...]:
     """Create selects from a plan.

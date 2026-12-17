@@ -1,14 +1,16 @@
 """Repairs."""
 
 # region #-- imports --#
+
+from __future__ import annotations
+
 import copy
 import logging
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
 from awesomeversion import AwesomeVersion
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, State
 from homeassistant.core import __version__ as HA_VERSION
 from homeassistant.helpers import device_registry as dr
@@ -29,6 +31,10 @@ from .const import (
     ISSUE_MISSING_UI_DEVICE,
     ISSUE_TRACKER_UI_DEVICE_CONFLICT,
 )
+
+if TYPE_CHECKING:
+    from .coordinator import LinksysVelopConfigEntry
+
 from .helpers import (
     get_device_labels,
     get_tracker_ui_device_conflicts,
@@ -44,7 +50,7 @@ _LOGGER: Logger = Logger(logging.getLogger(__name__))
 
 def create_missing_ui_issue(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: LinksysVelopConfigEntry,
     device: DeviceEntry,
     ui_id: str,
 ) -> None:
@@ -69,7 +75,7 @@ def create_missing_ui_issue(
 
 def create_tracker_issue(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: LinksysVelopConfigEntry,
     entity: er.RegistryEntry,
     tracker_id: str,
 ) -> None:
@@ -94,7 +100,7 @@ def create_tracker_issue(
 
 
 def create_or_clear_tracker_ui_device_conflict_issues(
-    hass: HomeAssistant, config_entry: ConfigEntry
+    hass: HomeAssistant, config_entry: LinksysVelopConfigEntry
 ) -> None:
     """Create or clear repair issues for overlapping device selections.
 
@@ -109,23 +115,18 @@ def create_or_clear_tracker_ui_device_conflict_issues(
     issue_registry = ir.async_get(hass)
     issue_prefix = f"{ISSUE_TRACKER_UI_DEVICE_CONFLICT}::{config_entry.entry_id}"
     issue_id_prefix = f"{issue_prefix}::"
-    expected_issue_ids = {
-        f"{issue_id_prefix}{device_id}" for device_id in conflicts
-    }
+    expected_issue_ids = {f"{issue_id_prefix}{device_id}" for device_id in conflicts}
 
     for domain, existing_issue_id in tuple(issue_registry.issues):
         if domain != DOMAIN:
             continue
-        if (
-            existing_issue_id == issue_prefix
-            or (
-                existing_issue_id.startswith(issue_id_prefix)
-                and existing_issue_id not in expected_issue_ids
-            )
+        if existing_issue_id == issue_prefix or (
+            existing_issue_id.startswith(issue_id_prefix)
+            and existing_issue_id not in expected_issue_ids
         ):
             issue_registry.async_delete(DOMAIN, existing_issue_id)
 
-    mesh_snapshot = config_entry.runtime_data.coordinator.data.mesh
+    mesh_snapshot = config_entry.runtime_data.coordinator_general.data
     device_labels = (
         get_device_labels(mesh_snapshot.devices) if mesh_snapshot is not None else {}
     )
@@ -195,7 +196,7 @@ class IssueMissingDeviceTrackerRepairFlow(RepairsFlow):
             )
             if tracker_entity is not None:
                 # region # -- cleanup the config entry --#
-                config_entry: ConfigEntry | None = (
+                config_entry: LinksysVelopConfigEntry | None = (
                     self.hass.config_entries.async_get_entry(config_entry_id)
                 )
                 if config_entry is not None:
@@ -293,8 +294,8 @@ class IssueMissingUIDeviceRepairFlow(RepairsFlow):
             )
 
             # region # -- cleanup the config entry --#
-            config_entry: ConfigEntry | None = self.hass.config_entries.async_get_entry(
-                config_entry_id
+            config_entry: LinksysVelopConfigEntry | None = (
+                self.hass.config_entries.async_get_entry(config_entry_id)
             )
             if config_entry is not None:
                 new_options = copy.deepcopy(dict(config_entry.options))

@@ -32,16 +32,15 @@ from .const import (
 )
 from .coordinator import (
     BlockingTasks,
-    CoordinatorTimers,
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
@@ -65,13 +64,13 @@ class LinksysVelopButtonEntityDescription(
 
     name: str = field()
     press_fn: Callable[
-        [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType],
+        [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType],
         Awaitable[None],
     ]
 
 
 async def async_delete_device(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     device: TargetEntityType,
 ) -> None:
     """Delete the device.
@@ -84,11 +83,11 @@ async def async_delete_device(
 
     await device.async_delete()
     async_dispatcher_send(coordinator.hass, SIGNAL_UI_PLACEHOLDER_DEVICE_UPDATE, None)
-    await coordinator.async_force_refresh(CoordinatorTimers.MESH)
+    await coordinator.async_refresh()
 
 
 async def async_restart_node(
-    _: LinksysVelopDataUpdateCoordinatorMultiUse,
+    _: LinksysVelopGeneralDataUpdateCoordinator,
     node: TargetEntityType,
 ) -> None:
     """Restart the node.
@@ -104,7 +103,7 @@ async def async_restart_node(
 
 
 async def async_restart_primary_node(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
 ) -> None:
     """Restart the primary node.
@@ -140,7 +139,7 @@ async def async_restart_primary_node(
 
 
 async def async_start_channel_scan(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
 ) -> None:
     """Start the channel scan.
@@ -154,7 +153,7 @@ async def async_start_channel_scan(
     # flag as an intensive task running
     coordinator.config_entry.runtime_data.blocking_tasks.add(BlockingTasks.CHANNEL_SCAN)
     # force refresh so the state is picked up - it'll be rejected but the binary sensor should change status
-    await coordinator.async_force_refresh(CoordinatorTimers.MESH)
+    await coordinator.async_refresh()
 
     # start the channel scan
     await coordinator.api.async_start_channel_scan()
@@ -172,13 +171,13 @@ async def async_start_channel_scan(
         coordinator.config_entry.runtime_data.blocking_tasks.discard(
             BlockingTasks.CHANNEL_SCAN
         )
-        await coordinator.async_force_refresh(CoordinatorTimers.MESH)
+        await coordinator.async_refresh()
 
     # endregion
 
 
 async def async_start_check_for_updates(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
 ) -> None:
     """Start checking for updates.
@@ -191,7 +190,7 @@ async def async_start_check_for_updates(
 
 
 async def async_start_speedtest(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     _: TargetEntityType,
 ) -> None:
     """Start a Speedtest.
@@ -304,17 +303,11 @@ ENTITIES: Mapping[str, tuple[LinksysVelopButtonEntityDescription, ...]] = (
 )
 
 
-class LinksysVelopButtonEntity(ButtonEntity):
-    """Base class representing a button entity."""
+class LinksysVelopButtonEntity(LinksysVelopGeneralCoordinatorEntity, ButtonEntity):
+    """Linksys Velop button that uses the multi use DataUpdateCoordinator."""
 
     entity_description: LinksysVelopButtonEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
-
-
-class LinksysVelopButtonMultiUseEntity(
-    LinksysVelopButtonEntity, LinksysVelopMultiUseEntity
-):
-    """Linksys Velop button that uses the multi use DataUpdateCoordinator."""
 
     @override
     async def async_press(self) -> None:
@@ -322,11 +315,8 @@ class LinksysVelopButtonMultiUseEntity(
         await self.entity_description.press_fn(self.coordinator, self._get_target())
 
 
-type LinksysVelopButtonCoordinatorEntity = LinksysVelopButtonMultiUseEntity
-
-
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopButtonEntityDescription]:
     """Plan device and mesh buttons.
 
@@ -334,7 +324,7 @@ def _plan_static_entities(
     :returns: The buttons to create and remove.
     """
     config = coordinator.config_entry
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     plans = [
         build_entity_plan(
             platform=ENTITY_DOMAIN,
@@ -386,7 +376,7 @@ def _plan_static_entities(
 
 
 def _plan_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     node_ids: set[str],
 ) -> EntityPlan[LinksysVelopButtonEntityDescription]:
     """Plan buttons for the selected nodes.
@@ -395,7 +385,7 @@ def _plan_node_entities(
     :param node_ids: The node IDs to plan.
     :returns: The buttons to create and remove.
     """
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     if mesh is None:
         return EntityPlan(platform=ENTITY_DOMAIN)
     capabilities = mesh.capabilities
@@ -426,9 +416,9 @@ def _plan_node_entities(
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopButtonEntityDescription],
-) -> tuple[LinksysVelopButtonCoordinatorEntity, ...]:
+) -> tuple[LinksysVelopButtonEntity, ...]:
     """Create buttons from a plan.
 
     :param coordinator: The data update coordinator.
@@ -436,7 +426,7 @@ def _create_planned_entities(
     :returns: The planned buttons.
     """
     return tuple(
-        LinksysVelopButtonMultiUseEntity(
+        LinksysVelopButtonEntity(
             entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,

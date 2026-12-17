@@ -7,7 +7,7 @@ from typing import Any
 
 from awesomeversion import AwesomeVersion
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL, Platform
+from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
@@ -24,19 +24,17 @@ from .const import (
     CONF_DEVICE_TRACKERS_TO_REMOVE,
     CONF_NODE,
     CONF_REDACT_OPTIONS,
-    CONF_SCAN_INTERVAL_DEVICE_TRACKER,
     CONF_SELECT_TEMP_UI_DEVICE,
     CONF_UI_DEVICES_TO_REMOVE,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DEF_API_REQUEST_TIMEOUT,
-    DEF_SCAN_INTERVAL,
-    DEF_SCAN_INTERVAL_DEVICE_TRACKER,
     DOMAIN,
     MIN_HA_VERSION,
 )
 from .coordinator import (
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopDeviceTrackerDataUpdateCoordinator,
+    LinksysVelopGeneralDataUpdateCoordinator,
     LinksysVelopRuntimeData,
     get_mesh_device_for_config_entry,
 )
@@ -80,31 +78,43 @@ def _convert_entity_unique_id(entity: er.RegistryEntry) -> dict[str, Any]:
     return {}
 
 
-def _create_coordinator(
-    hass: HomeAssistant, entry: LinksysVelopConfigEntry, api: Mesh
-) -> LinksysVelopDataUpdateCoordinatorMultiUse:
-    """Create the DataUpdateCoordinator.
+def _create_device_tracker_coordinator(
+    hass: HomeAssistant, config_entry: LinksysVelopConfigEntry, api: Mesh
+) -> LinksysVelopDeviceTrackerDataUpdateCoordinator:
+    """Create the device tracker DataUpdateCoordinator.
 
     :param hass: The Home Assistant core instance.
     :param entry: The config entry containing polling intervals.
     :param api: The Mesh API instance to be used by the coordinator.
-    :returns: A configured LinksysVelopDataUpdateCoordinatorMultiUse instance.
+    :returns: A configured LinksysVelopDeviceTrackerDataUpdateCoordinator instance.
     """
-    update_interval = entry.options.get(CONF_SCAN_INTERVAL, DEF_SCAN_INTERVAL)
 
-    intervals = {"update_interval_secs": update_interval}
-    if entry.options.get(CONF_DEVICE_TRACKERS):
-        intervals["tracker_update_interval_secs"] = entry.options.get(
-            CONF_SCAN_INTERVAL_DEVICE_TRACKER, DEF_SCAN_INTERVAL_DEVICE_TRACKER
-        )
-
-    return LinksysVelopDataUpdateCoordinatorMultiUse(
+    return LinksysVelopDeviceTrackerDataUpdateCoordinator(
         hass,
         _LOGGER.get_logger(),
-        config_entry=entry,
-        name=f"{DOMAIN} mesh ({entry.title})",
+        config_entry=config_entry,
         api=api,
-        **intervals,
+        name=f"{DOMAIN} device tracker ({config_entry.title})",
+    )
+
+
+def _create_general_coordinator(
+    hass: HomeAssistant, config_entry: LinksysVelopConfigEntry, api: Mesh
+) -> LinksysVelopGeneralDataUpdateCoordinator:
+    """Create the general DataUpdateCoordinator.
+
+    :param hass: The Home Assistant core instance.
+    :param entry: The config entry containing polling intervals.
+    :param api: The Mesh API instance to be used by the coordinator.
+    :returns: A configured LinksysVelopGeneralDataUpdateCoordinator instance.
+    """
+
+    return LinksysVelopGeneralDataUpdateCoordinator(
+        hass,
+        _LOGGER.get_logger(),
+        config_entry=config_entry,
+        api=api,
+        name=f"{DOMAIN} general ({config_entry.title})",
     )
 
 
@@ -154,7 +164,7 @@ async def async_cleanup_device_registry(
         )
 
         # update local connection set based on coordinator data
-        mesh_data = config_entry.runtime_data.coordinator.data.mesh
+        mesh_data = config_entry.runtime_data.coordinator_general.data
         if mesh_data:
             device = next(
                 (d for d in mesh_data.devices if d.unique_id.value == tracker), None
@@ -325,14 +335,23 @@ async def async_setup_entry(
 
     # initialize API and Coordinator
     mesh_api = _create_mesh_api(hass, config_entry)
-    coordinator = _create_coordinator(hass, config_entry, mesh_api)
+    coordinator_general = _create_general_coordinator(hass, config_entry, mesh_api)
+    coordinator_device_tracker = (
+        _create_device_tracker_coordinator(hass, config_entry, mesh_api)
+        if config_entry.options.get(CONF_DEVICE_TRACKERS)
+        else None
+    )
 
     # initialize runtime data
     config_entry.runtime_data = LinksysVelopRuntimeData(
         api=mesh_api,
-        coordinator=coordinator,
+        coordinator_general=coordinator_general,
+        coordinator_device_tracker=coordinator_device_tracker,
     )
-    await coordinator.async_config_entry_first_refresh()
+    await coordinator_general.async_config_entry_first_refresh()
+    if coordinator_device_tracker is not None:
+        await coordinator_device_tracker.async_config_entry_first_refresh()
+
     create_or_clear_tracker_ui_device_conflict_issues(hass, config_entry)
 
     # Apply pending removals before entities are registered. In particular,

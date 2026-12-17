@@ -17,14 +17,14 @@ from pyvelop.mesh_entity import DeviceEntity, NodeEntity
 from .const import DOMAIN, EventSubTypes
 from .coordinator import (
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
 )
 from .entity_setup import PlannedEntityPlatform, setup_entity_platform
 from .logger import Logger
@@ -58,17 +58,11 @@ def _build_event_properties(
     return {"data": props}
 
 
-class LinksysVelopEventEntity(EventEntity):
-    """Base class representing an event entity."""
+class LinksysVelopEventEntity(LinksysVelopGeneralCoordinatorEntity, EventEntity):
+    """Representation of the event entity."""
 
     entity_description: LinksysVelopEventEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
-
-
-class LinksysVelopEventMultiUseEntity(
-    LinksysVelopEventEntity, LinksysVelopMultiUseEntity
-):
-    """Representation of the event entity."""
 
     async def _async_process_event_new_device_found(self, device: DeviceEntity) -> None:
         """Respond to a new device beig found."""
@@ -143,11 +137,8 @@ class LinksysVelopEventMultiUseEntity(
             )
 
 
-type LinksysVelopEventCoordinatorEntity = LinksysVelopEventMultiUseEntity
-
-
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopEventEntityDescription]:
     """Plan the mesh event entity.
 
@@ -174,9 +165,9 @@ def _plan_static_entities(
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopEventEntityDescription],
-) -> tuple[LinksysVelopEventCoordinatorEntity, ...]:
+) -> tuple[LinksysVelopEventEntity, ...]:
     """Create event entities from a plan.
 
     :param coordinator: The data update coordinator.
@@ -184,7 +175,7 @@ def _create_planned_entities(
     :returns: The planned event entities.
     """
     return tuple(
-        LinksysVelopEventMultiUseEntity(
+        LinksysVelopEventEntity(
             entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,

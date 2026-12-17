@@ -24,14 +24,14 @@ from .const import CONF_UI_DEVICES, CONF_UI_PLACEHOLDER_DEVICE_ID
 from .coordinator import (
     BlockingTasks,
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
     build_entity_plan,
     combine_entity_plans,
     has_wireless_device_adapter,
@@ -299,17 +299,13 @@ ENTITIES: Mapping[str, tuple[LinksysVelopBinarySensorEntityDescription, ...]] = 
 )
 
 
-class LinksysVelopBinarySensorEntity(BinarySensorEntity):
-    """Base class representing a binary sensor entity."""
+class LinksysVelopBinarySensorEntity(
+    LinksysVelopGeneralCoordinatorEntity, BinarySensorEntity
+):
+    """Linksys Velop binary sensor that uses the multi use DataUpdateCoordinator."""
 
     entity_description: LinksysVelopBinarySensorEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
-
-
-class LinksysVelopBinarySensorMultiUseEntity(
-    LinksysVelopBinarySensorEntity, LinksysVelopMultiUseEntity
-):
-    """Linksys Velop binary sensor that uses the multi use DataUpdateCoordinator."""
 
     @property
     @override
@@ -342,11 +338,8 @@ class LinksysVelopBinarySensorMultiUseEntity(
         return ret
 
 
-type LinksysVelopBinarySensorCoordinatorEntity = LinksysVelopBinarySensorMultiUseEntity
-
-
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopBinarySensorEntityDescription]:
     """Plan mesh and device binary sensors.
 
@@ -354,7 +347,7 @@ def _plan_static_entities(
     :returns: The binary sensors to create and remove.
     """
     config = coordinator.config_entry
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     devices = (
         {
             device.unique_id.value: device
@@ -458,7 +451,7 @@ def _plan_static_entities(
 
 
 def _plan_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     node_ids: set[str],
 ) -> EntityPlan[LinksysVelopBinarySensorEntityDescription]:
     """Plan binary sensors for the selected nodes.
@@ -467,7 +460,7 @@ def _plan_node_entities(
     :param node_ids: The node IDs to plan.
     :returns: The binary sensors to create and remove.
     """
-    mesh = coordinator.data.mesh
+    mesh = coordinator.data
     if mesh is None:
         return EntityPlan(platform=ENTITY_DOMAIN)
     nodes = {
@@ -495,9 +488,9 @@ def _plan_node_entities(
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopBinarySensorEntityDescription],
-) -> tuple[LinksysVelopBinarySensorCoordinatorEntity, ...]:
+) -> tuple[LinksysVelopBinarySensorEntity, ...]:
     """Create binary sensors from a plan.
 
     :param coordinator: The data update coordinator.
@@ -505,7 +498,7 @@ def _create_planned_entities(
     :returns: The planned binary sensors.
     """
     return tuple(
-        LinksysVelopBinarySensorMultiUseEntity(
+        LinksysVelopBinarySensorEntity(
             entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,

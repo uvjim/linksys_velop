@@ -17,16 +17,15 @@ from pyvelop.mesh_entity import DeviceEntity
 
 from .const import CONF_UI_DEVICES
 from .coordinator import (
-    CoordinatorTimers,
     LinksysVelopConfigEntry,
-    LinksysVelopDataUpdateCoordinatorMultiUse,
+    LinksysVelopGeneralDataUpdateCoordinator,
 )
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
@@ -65,18 +64,12 @@ ENTITIES: Mapping[str, tuple[LinksysVelopTextEntityDescription, ...]] = (
 )
 
 
-class LinksysVelopTextEntity(TextEntity):
-    """Base class representing a text entity."""
+class LinksysVelopTextEntity(LinksysVelopGeneralCoordinatorEntity, TextEntity):
+    """Linksys Velop text entity that uses multi use LinksysVelopGeneralDataUpdateCoordinator."""
 
     entity_description: LinksysVelopTextEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
     _attr_native_min: int = 1
-
-
-class LinksysVelopTextMultiUseEntity(
-    LinksysVelopTextEntity, LinksysVelopMultiUseEntity
-):
-    """Linksys Velop text entity that uses multi use LinksysVelopDataUpdateCoordinatorMultiUse."""
 
     @override
     async def async_set_value(self, value: str) -> None:
@@ -84,7 +77,7 @@ class LinksysVelopTextMultiUseEntity(
         device: TargetEntityType = self._get_target()
         if isinstance(device, DeviceEntity):
             await device.async_rename(value)
-            await self.coordinator.async_force_refresh(CoordinatorTimers.MESH)
+            await self.coordinator.async_refresh()
 
     @property
     @override
@@ -104,11 +97,8 @@ class LinksysVelopTextMultiUseEntity(
         return ret
 
 
-type LinksysVelopTextCoordinatorEntity = LinksysVelopTextMultiUseEntity
-
-
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopTextEntityDescription]:
     """Plan device text entities.
 
@@ -127,15 +117,15 @@ def _plan_static_entities(
         for device_id in coordinator.config_entry.options.get(CONF_UI_DEVICES, [])
     )
     plan = combine_entity_plans(*plans, platform=ENTITY_DOMAIN)
-    if coordinator.data.mesh is None:
+    if coordinator.data is None:
         plan.remove.clear()
     return plan
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopTextEntityDescription],
-) -> tuple[LinksysVelopTextCoordinatorEntity, ...]:
+) -> tuple[LinksysVelopTextEntity, ...]:
     """Create text entities from a plan.
 
     :param coordinator: The data update coordinator.
@@ -143,7 +133,7 @@ def _create_planned_entities(
     :returns: The planned text entities.
     """
     return tuple(
-        LinksysVelopTextMultiUseEntity(
+        LinksysVelopTextEntity(
             entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,

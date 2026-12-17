@@ -19,13 +19,13 @@ from pyvelop.mesh import FirmwareUpdatePolicy
 from pyvelop.mesh_entity import NodeEntity
 
 from . import LinksysVelopConfigEntry
-from .coordinator import LinksysVelopDataUpdateCoordinatorMultiUse
+from .coordinator import LinksysVelopGeneralDataUpdateCoordinator
 from .entities import (
     EntityPlan,
     EntityType,
     LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
-    LinksysVelopMultiUseEntity,
+    LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
@@ -49,7 +49,7 @@ class LinksysVelopUpdateEntityDescription(
     name: str = field()
     pic_fn: (
         Callable[
-            [LinksysVelopDataUpdateCoordinatorMultiUse, TargetEntityType], str | None
+            [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType], str | None
         ]
         | None
     ) = None
@@ -74,7 +74,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopUpdateEntityDescription, ...]] = (
 )
 
 
-class LinksysVelopUpdateMultiUseEntity(LinksysVelopMultiUseEntity, UpdateEntity):
+class LinksysVelopUpdateEntity(LinksysVelopGeneralCoordinatorEntity, UpdateEntity):
     """Linksys Velop update entity."""
 
     entity_description: LinksysVelopUpdateEntityDescription
@@ -84,7 +84,7 @@ class LinksysVelopUpdateMultiUseEntity(LinksysVelopMultiUseEntity, UpdateEntity)
     @override
     def auto_update(self) -> bool:
 
-        mesh_data = self.coordinator.data.mesh
+        mesh_data = self.coordinator.data
         if mesh_data is None:
             return False
 
@@ -123,9 +123,6 @@ class LinksysVelopUpdateMultiUseEntity(LinksysVelopMultiUseEntity, UpdateEntity)
         return ret
 
 
-type LinksysVelopUpdateCoordinatorEntity = LinksysVelopUpdateMultiUseEntity
-
-
 def _has_capability(capabilities: tuple[Mapping[str, Any], ...], name: str) -> bool:
     """Determine of the mesh has a spevcified capability.
 
@@ -146,7 +143,7 @@ def _has_capability(capabilities: tuple[Mapping[str, Any], ...], name: str) -> b
 
 
 def _plan_static_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
 ) -> EntityPlan[LinksysVelopUpdateEntityDescription]:
     """Plan static update entities.
 
@@ -157,7 +154,7 @@ def _plan_static_entities(
 
 
 def _plan_node_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     node_ids: set[str],
 ) -> EntityPlan[LinksysVelopUpdateEntityDescription]:
     """Plan node firmware update entities.
@@ -166,7 +163,7 @@ def _plan_node_entities(
     :param node_ids: The node IDs to plan.
     :returns: The firmware updates to create and remove.
     """
-    mesh_data = coordinator.data.mesh
+    mesh_data = coordinator.data
     if mesh_data is None:
         return EntityPlan(platform=ENTITY_DOMAIN)
 
@@ -191,9 +188,9 @@ def _plan_node_entities(
 
 
 def _create_planned_entities(
-    coordinator: LinksysVelopDataUpdateCoordinatorMultiUse,
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
     plan: EntityPlan[LinksysVelopUpdateEntityDescription],
-) -> tuple[LinksysVelopUpdateCoordinatorEntity, ...]:
+) -> tuple[LinksysVelopUpdateEntity, ...]:
     """Create update entities from a plan.
 
     :param coordinator: The data update coordinator.
@@ -201,7 +198,7 @@ def _create_planned_entities(
     :returns: The planned updates.
     """
     return tuple(
-        LinksysVelopUpdateMultiUseEntity(
+        LinksysVelopUpdateEntity(
             entity_context=LinksysVelopEntityContext(unique_id=node_id),
             coordinator=coordinator,
             description=description,
