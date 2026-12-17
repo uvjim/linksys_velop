@@ -213,6 +213,21 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
             name=name,
             update_interval_secs=update_interval_secs,
         )
+        self._initial_data: tuple[DeviceEntity, ...] | None = None
+
+    @override
+    async def _async_setup(self) -> None:
+        """Prepare tracker data from the initial mesh snapshot."""
+        mesh_data = self.config_entry.runtime_data.coordinator_general.data
+        if mesh_data is None:
+            raise UpdateFailed("Initial mesh snapshot is unavailable")
+
+        tracked_ids = set(self.config_entry.options.get(CONF_DEVICE_TRACKERS, []))
+        self._initial_data = tuple(
+            device
+            for device in mesh_data.devices
+            if device.unique_id.value in tracked_ids
+        )
 
     async def _async_get_device_tracker_data(self) -> tuple[DeviceEntity, ...] | None:
         """Get the device tracker information from the mesh.
@@ -241,6 +256,13 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
     @override
     async def _async_update_data(self) -> tuple[DeviceEntity, ...] | None:
 
+        # use the seeded data if it is available
+        if self._initial_data is not None:
+            initial_data = self._initial_data
+            self._initial_data = None
+            return initial_data
+
+        # retrieve data from the mesh
         return await self._async_get_device_tracker_data()
 
 
