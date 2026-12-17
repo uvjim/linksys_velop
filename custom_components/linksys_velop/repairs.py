@@ -84,7 +84,8 @@ def create_tracker_issue(
     ir.async_create_issue(
         hass,
         DOMAIN,
-        ISSUE_MISSING_DEVICE_TRACKER,
+        f"{ISSUE_MISSING_DEVICE_TRACKER}::{config_entry.entry_id}::{tracker_id}",
+        config_entry_id=config_entry.entry_id,
         data={
             "config_entry": config_entry.entry_id,
             "device_id": entity.entity_id,
@@ -97,6 +98,14 @@ def create_tracker_issue(
         translation_key=ISSUE_MISSING_DEVICE_TRACKER,
         translation_placeholders={"device_name": name},
     )
+    issue_registry = ir.async_get(hass)
+    legacy_issue = issue_registry.async_get_issue(DOMAIN, ISSUE_MISSING_DEVICE_TRACKER)
+    if legacy_issue and legacy_issue.data:
+        if (
+            legacy_issue.data.get("config_entry") == config_entry.entry_id
+            and legacy_issue.data.get("velop_id") == tracker_id
+        ):
+            issue_registry.async_delete(DOMAIN, ISSUE_MISSING_DEVICE_TRACKER)
 
 
 def create_or_clear_tracker_ui_device_conflict_issues(
