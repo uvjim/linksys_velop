@@ -245,7 +245,8 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
         if self._delay_run():
             return self.data
 
-        tracked_ids = self.config_entry.options.get(CONF_DEVICE_TRACKERS, [])
+        # retrieve the velop ids of the enabled device trackers
+        tracked_ids = tuple(self.async_contexts())
 
         try:
             return await _safe_api_call(
