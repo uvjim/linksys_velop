@@ -31,7 +31,6 @@ from .coordinator import (
 from .entities import (
     EntityPlan,
     EntityType,
-    LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     LinksysVelopGeneralCoordinatorEntity,
     TargetEntityType,
@@ -70,7 +69,7 @@ class LinksysVelopSelectEntityDescription(
         ]
         | None
     ) = None
-    value_fn: Callable[[MeshSnapshot, str], str | None] | None = None
+    value_fn: Callable[[MeshSnapshot, str | None], str | None] | None = None
 
 
 def get_current_reboot_schedule(mesh: MeshSnapshot, *args) -> str | None:
@@ -299,7 +298,7 @@ class LinksysVelopSelectEntity(LinksysVelopGeneralCoordinatorEntity, SelectEntit
         if self.entity_description.value_fn is not None:
             return self.entity_description.value_fn(
                 mesh_data,
-                self.entity_context.data.get("velop", {}).get("id"),
+                self._selected_velop_id,
             )
         elif self.entity_description.key:
             ret: Any | None = getattr(
@@ -395,9 +394,11 @@ def _plan_static_entities(
                         set_fn=async_update_placeholder_device,
                         target_type=EntityType.DEVICE,
                         translation_key="mesh_devices",
-                        value_fn=lambda mesh, uid: get_placeholder_device_options(
-                            coordinator
-                        ).get(uid),
+                        value_fn=lambda mesh, velop_id: (
+                            get_placeholder_device_options(coordinator).get(velop_id)
+                            if velop_id is not None
+                            else None
+                        ),
                     ),
                 )
             )
@@ -434,9 +435,9 @@ def _create_planned_entities(
     """
     return tuple(
         LinksysVelopSelectEntity(
-            entity_context=LinksysVelopEntityContext(unique_id=target_id),
             coordinator=coordinator,
             description=description,
+            target_id=target_id,
         )
         for target_id, description in plan.create
     )

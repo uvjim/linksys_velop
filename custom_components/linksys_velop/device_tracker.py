@@ -30,7 +30,6 @@ from .coordinator import (
 from .entities import (
     EntityType,
     LinksysVelopDeviceTrackerCoordinatorEntity,
-    LinksysVelopEntityContext,
     LinksysVelopEntityDescription,
     TargetEntityType,
 )
@@ -83,10 +82,7 @@ async def async_setup_entry(
                         key="",
                         target_type=EntityType.MESH,
                     ),
-                    entity_context=LinksysVelopEntityContext(
-                        data={"velop": {"id": tracked_device}},
-                        unique_id=config_entry.entry_id,
-                    ),
+                    velop_id=tracked_device,
                 )
             )
 
@@ -135,13 +131,13 @@ class LinksysVelopDeviceTrackerEntity(
         *,
         coordinator: LinksysVelopDeviceTrackerDataUpdateCoordinator,
         description: LinksysVelopDeviceTrackerEntityDescription,
-        entity_context: LinksysVelopEntityContext,
+        velop_id: str,
     ) -> None:
         """Initialise the device tracker entity."""
         super().__init__(
             coordinator=coordinator,
             description=description,
-            entity_context=entity_context,
+            target_id=velop_id,
         )
 
         self._is_connected: bool | None = None
@@ -272,6 +268,6 @@ class LinksysVelopDeviceTrackerEntity(
         and repair flows depend on this integration's generated ID.
         """
         return generate_unique_id(
-            self.entity_context.unique_id,
-            self.entity_context.data.get("velop", {}).get("id"),
+            self.coordinator.config_entry.entry_id,
+            self.coordinator_context,
         )
