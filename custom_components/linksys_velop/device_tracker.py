@@ -160,6 +160,11 @@ class LinksysVelopDeviceTrackerEntity(
         """Establish device state or attribute changes."""
 
         device: TargetEntityType = self._get_target()
+        if device is None:
+            self._is_connected = None
+            self._offline_first_seen = None
+            return
+
         if not isinstance(device, DeviceEntity):
             return
 
