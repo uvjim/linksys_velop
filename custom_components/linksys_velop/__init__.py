@@ -37,6 +37,7 @@ from .coordinator import (
     LinksysVelopGeneralDataUpdateCoordinator,
     LinksysVelopRuntimeData,
     get_mesh_device_for_config_entry,
+    handle_missing_trackers,
 )
 from .helpers import (
     async_get_integration_version,
@@ -350,6 +351,19 @@ async def async_setup_entry(
     )
     await coordinator_general.async_config_entry_first_refresh()
     if coordinator_device_tracker is not None:
+        if (mesh_data := coordinator_general.data) is not None:
+            available_ids = {
+                device_id.strip().lower()
+                for device in mesh_data.devices
+                if (device_id := device.unique_id.value) is not None
+            }
+            missing_ids = tuple(
+                tracker_id
+                for tracker_id in config_entry.options.get(CONF_DEVICE_TRACKERS, [])
+                if tracker_id.strip().lower() not in available_ids
+            )
+            if missing_ids:
+                handle_missing_trackers(hass, config_entry, missing_ids)
         await coordinator_device_tracker.async_config_entry_first_refresh()
 
     create_or_clear_tracker_ui_device_conflict_issues(hass, config_entry)
