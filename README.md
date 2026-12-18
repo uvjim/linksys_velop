@@ -145,7 +145,7 @@ Available events are: -
 
 | Location | Name | Enabled by default | Primary value | Additional Information | Comments |
 | --- | --- | :---: | --- | --- | --- |
-| Device | Devices | ✔️ | Selected device to show in the UI | Allows selecting of a device to show the information for the placeholder device | Only available if [temporary device](#entity-options) is enabled |
+| Device | Devices | ✔️ | Selected device to show in the UI | Allows selecting of a device to show the information for the Device Browser | Only available if [Device Browser](#entity-options) is enabled |
 | Device | Icon | ✔️ | | Set the ison based on a predefined list (the list matches that used by the Linksys App/Web UI) | The `entity_picture` attribute will be set if `node_images` are configured, see [Entity Options](#entity-options) |
 | Mesh | Scheduled Reboot | ✔️ | The schedule used for the automatic reboot of the mesh | | See details [Scheduled Reboot on Linksys](https://support.linksys.com/kb/article/4960-en/) |
 
@@ -320,17 +320,15 @@ create automations based on a device signal strength, parent node or state
 was to also use the available values in automations or scripts.
 
 If you only need to occassionally look at these values then you can enable the
-temporary device option.
+Device Browser option.
 
 ![Configure UI Devices](images/config_ui_devices.png)
 
 * `Available devices`: a multi-select list of the devices found on the mesh.
   This list excludes any device which doesn't have a name - typically
   displayed in the official interfaces as `Network Device`
-* `Use a temporary device for select entity details`: creates a placeholder
-  device that will be populated with the details of the device selected in
-  the [select](#select) entity. The `select` entity will no longer have the
-  details populated to its attributes.
+* `Enable the Device Browser`: creates a device whose entities will be populated
+  with the details of the mesh device selected by the [select](#select) entity.
 
 ### Device Role Conflicts
 

@@ -24,7 +24,6 @@ from .const import (
     CONF_DEVICE_TRACKERS,
     CONF_NODE_IMAGES,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
-    DEF_PLACEHOLDER_DEVICE_NAME,
     DOMAIN,
     PYVELOP_AUTHOR,
     PYVELOP_NAME,
@@ -135,9 +134,11 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
                     "name": (
                         str(target.name)
                         if target and not self.is_placeholder
-                        else DEF_PLACEHOLDER_DEVICE_NAME
+                        else "Placeholder Device"
                     ),
                 }
+                if self.is_placeholder:
+                    device_info["translation_key"] = "placeholder_device"
             elif isinstance(target, NodeEntity) and target.serial is not None:
                 mac = next(
                     (
