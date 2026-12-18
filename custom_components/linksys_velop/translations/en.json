@@ -123,9 +123,6 @@
             "status": {
                 "name": "Status"
             },
-            "upnp": {
-                "name": "UPnP"
-            },
             "upnp_allow_change_settings": {
                 "name": "UPnP Allow Users to Configure"
             },
@@ -482,6 +479,9 @@
             },
             "parental_control": {
                 "name": "Parental Control"
+            },
+            "upnp": {
+                "name": "UPnP"
             },
             "wps": {
                 "name": "WPS"
