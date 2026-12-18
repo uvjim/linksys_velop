@@ -684,7 +684,7 @@
             "name": "Delete Device",
             "fields": {
                 "device": {
-                    "description": "The name or identifier of the device to rename",
+                    "description": "The name or identifier of the device to delete",
                     "name": "Device"
                 },
                 "config_entry_id": {
