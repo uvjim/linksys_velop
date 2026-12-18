@@ -28,6 +28,7 @@ from pyvelop.mesh_entity import (
 
 from .const import CONF_EVENTS_OPTIONS, DEF_EVENTS_OPTIONS, DOMAIN, EventSubTypes
 from .coordinator import BlockingTasks, LinksysVelopConfigEntry
+from .helpers import get_event_signal
 from .logger import Logger
 
 # endregion
@@ -249,7 +250,7 @@ async def reboot_mesh(
         ):
             async_dispatcher_send(
                 hass,
-                f"{DOMAIN}_{EventSubTypes.MESH_REBOOTING.value}",
+                get_event_signal(config_entry.entry_id, EventSubTypes.MESH_REBOOTING),
             )
 
         await node_primary.async_reboot(force=acknowledge, wait=True)
@@ -261,7 +262,7 @@ async def reboot_mesh(
     ):
         async_dispatcher_send(
             hass,
-            f"{DOMAIN}_{EventSubTypes.MESH_REBOOTED.value}",
+            get_event_signal(config_entry.entry_id, EventSubTypes.MESH_REBOOTED),
         )
 
 
