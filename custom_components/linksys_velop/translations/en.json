@@ -123,9 +123,6 @@
             "status": {
                 "name": "Status"
             },
-            "update_available": {
-                "name": "Update Available"
-            },
             "upnp": {
                 "name": "UPnP"
             },
@@ -377,9 +374,6 @@
             },
             "id": {
                 "name": "ID"
-            },
-            "image": {
-                "name": "Image"
             },
             "ip": {
                 "name": "IP"
