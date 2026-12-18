@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyvelop.mesh_attribute import MeshAttribute
 from pyvelop.mesh_entity import DeviceEntity, NodeEntity
 
-from .const import DOMAIN, EventSubTypes
+from .const import EventSubTypes
 from .coordinator import (
     LinksysVelopConfigEntry,
     LinksysVelopGeneralDataUpdateCoordinator,
@@ -26,6 +26,7 @@ from .entities import (
     LinksysVelopGeneralCoordinatorEntity,
 )
 from .entity_setup import PlannedEntityPlatform, setup_entity_platform
+from .helpers import get_event_signal
 from .logger import Logger
 
 # endregion
@@ -130,7 +131,9 @@ class LinksysVelopEventEntity(LinksysVelopGeneralCoordinatorEntity, EventEntity)
             self.async_on_remove(
                 async_dispatcher_connect(
                     self.hass,
-                    f"{DOMAIN}_{event}",
+                    get_event_signal(
+                        self.coordinator.config_entry.entry_id, EventSubTypes(event)
+                    ),
                     getattr(self, func_name),
                 )
             )

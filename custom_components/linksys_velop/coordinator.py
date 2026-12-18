@@ -55,7 +55,7 @@ from .exceptions import (
     CoordinatorTimeout,
     GeneralException,
 )
-from .helpers import generate_unique_id, get_registry_device
+from .helpers import generate_unique_id, get_event_signal, get_registry_device
 from .logger import Logger
 from .repairs import create_missing_ui_issue, create_tracker_issue
 
@@ -348,7 +348,9 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                 ):
                     async_dispatcher_send(
                         self.hass,
-                        f"{DOMAIN}_{EventSubTypes.NEW_NODE_FOUND.value}",
+                        get_event_signal(
+                            self.config_entry.entry_id, EventSubTypes.NEW_NODE_FOUND
+                        ),
                         node_info,
                     )
 
@@ -378,7 +380,10 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                         self._waiting_for_ip.discard(dev_id)
                         async_dispatcher_send(
                             self.hass,
-                            f"{DOMAIN}_{EventSubTypes.NEW_DEVICE_FOUND.value}",
+                            get_event_signal(
+                                self.config_entry.entry_id,
+                                EventSubTypes.NEW_DEVICE_FOUND,
+                            ),
                             device_info,
                         )
 

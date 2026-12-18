@@ -26,7 +26,6 @@ from .const import (
     CONF_UI_DEVICES,
     DEF_ALLOW_MESH_REBOOT,
     DEF_EVENTS_OPTIONS,
-    DOMAIN,
     EventSubTypes,
 )
 from .coordinator import (
@@ -46,6 +45,7 @@ from .entities import (
     should_create_entity,
 )
 from .entity_setup import PlannedEntityPlatform, setup_entity_platform
+from .helpers import get_event_signal
 from .logger import Logger
 
 # endregion
@@ -130,7 +130,7 @@ async def async_restart_primary_node(
     ):
         async_dispatcher_send(
             coordinator.hass,
-            f"{DOMAIN}_{EventSubTypes.MESH_REBOOTING.value}",
+            get_event_signal(config_entry.entry_id, EventSubTypes.MESH_REBOOTING),
         )
     # endregion
 
@@ -144,7 +144,7 @@ async def async_restart_primary_node(
     ):
         async_dispatcher_send(
             coordinator.hass,
-            f"{DOMAIN}_{EventSubTypes.MESH_REBOOTED.value}",
+            get_event_signal(config_entry.entry_id, EventSubTypes.MESH_REBOOTED),
         )
 
 

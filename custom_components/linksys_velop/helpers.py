@@ -17,13 +17,23 @@ from homeassistant.util import slugify
 from pyvelop.mesh import Mesh
 from pyvelop.mesh_entity import DeviceEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, EventSubTypes
 from .logger import Logger
 
 # endregion
 
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+
+
+def get_event_signal(entry_id: str, event_type: EventSubTypes) -> str:
+    """Get the signal name for an event on a particular mesh.
+
+    :param entry_id: The mesh configuration entry ID.
+    :param event_type: The type of event.
+    :returns: The signal name.
+    """
+    return f"{DOMAIN}_{entry_id}_{event_type.value}"
 
 
 def get_tracker_ui_device_conflicts(
