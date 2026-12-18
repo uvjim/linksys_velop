@@ -77,6 +77,29 @@ def _convert_entity_unique_id(entity: er.RegistryEntry) -> dict[str, Any]:
     return {}
 
 
+def _convert_mlo_entity_unique_id(
+    entity: er.RegistryEntry,
+) -> dict[str, Any]:
+    """Correct the Multi-Link Operation binary sensor unique ID.
+
+    :param entity: The entity registry entry to convert.
+    :returns: A mapping containing the corrected unique ID, or an empty mapping.
+    """
+
+    old_suffix = "-muti-link-operation-mlo"
+    new_suffix = "-multi-link-operation-mlo"
+
+    if (
+        entity.domain == Platform.BINARY_SENSOR
+        and entity.unique_id.endswith(old_suffix)
+    ):
+        return {
+            "new_unique_id": entity.unique_id[: -len(old_suffix)] + new_suffix
+        }
+
+    return {}
+
+
 def _create_device_tracker_coordinator(
     hass: HomeAssistant, config_entry: LinksysVelopConfigEntry, api: Mesh
 ) -> LinksysVelopDeviceTrackerDataUpdateCoordinator:
@@ -261,6 +284,21 @@ async def async_migrate_entry(
             data=new_data,
             options=new_options,
             version=3,
+        )
+
+    if config_entry.version == 3:
+        await er.async_migrate_entries(
+            hass,
+            config_entry.entry_id,
+            _convert_mlo_entity_unique_id,
+        )
+
+        ret = hass.config_entries.async_update_entry(
+            config_entry,
+            data=new_data,
+            options=new_options,
+            version=4,
+            minor_version=0,
         )
 
     _LOGGER.debug(

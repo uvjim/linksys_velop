@@ -180,7 +180,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopBinarySensorEntityDescription, ...]] = 
                     entity_category=EntityCategory.DIAGNOSTIC,
                     entity_registry_enabled_default=False,
                     key="mlo_state",
-                    name="Muti-Link Operation (MLO)",
+                    name="Multi-Link Operation (MLO)",
                     translation_key="multi_link_operation",
                     target_type=EntityType.MESH,
                 ),
