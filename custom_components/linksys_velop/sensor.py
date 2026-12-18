@@ -425,7 +425,9 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     entity_category=EntityCategory.DIAGNOSTIC,
                     esa_fn=lambda target: {
                         "parent_ip": (
-                            target.parent_ip if isinstance(target, NodeEntity) else None
+                            target.parent_ip.value
+                            if isinstance(target, NodeEntity)
+                            else None
                         )
                     },
                     key="parent_name",
