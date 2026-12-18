@@ -6,7 +6,6 @@ import uuid
 from typing import Any
 
 from awesomeversion import AwesomeVersion
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
@@ -14,7 +13,6 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 from pyvelop.mesh import Mesh
 
@@ -191,29 +189,6 @@ async def async_cleanup_device_registry(
 
     new_data[CONF_DEVICE_TRACKERS_TO_REMOVE] = []
     return new_data
-
-
-async def async_remove_config_entry_device(
-    hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    device_entry: DeviceEntry,
-) -> bool:
-    """Allow device removal.
-
-    Do not allow the Mesh device to be removed.
-
-    :param hass: The Home Assistant core instance.
-    :param config_entry: The config entry containing the list of devices/trackers to remove.
-    :param device_entry: device entry from the Home Assistant registry.
-    :returns: `True` when successful. `False` otherwise.
-    """
-
-    mesh_id: set = {(DOMAIN, config_entry.entry_id)}
-    if device_entry.identifiers.intersection(mesh_id):
-        _LOGGER.error("Attempt to remove the Mesh device rejected")
-        return False
-
-    return True
 
 
 async def async_migrate_entry(
