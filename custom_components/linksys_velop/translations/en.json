@@ -452,7 +452,18 @@
                 "name": "Speedtest Download Bandwidth"
             },
             "ethernet_port_info": {
-                "name": "{port_type} Port {port_index}"
+                "name": "{port_type} Port {port_index}",
+                "state_attributes": {
+                    "index": {
+                        "name": "Port index"
+                    },
+                    "kind": {
+                        "name": "Port type"
+                    },
+                    "speed": {
+                        "name": "Speed"
+                    }
+                }
             },
             "friendly_signal_strength": {
                 "name": "Friendly Signal Strength",

@@ -1056,7 +1056,7 @@ def _make_ethernet_port_info_esa_fn(port_index: int, port_type: EthernetPortType
         if epi := _get_ethernet_port_connection(target, port_index, port_type):
             ret = copy.deepcopy(epi.to_dict())
             ret.pop("negotiated_speed_mbps")
-            return {"data": ret}
+            return ret
 
         return {}
 
