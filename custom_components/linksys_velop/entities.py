@@ -105,6 +105,7 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
                 "model": f"{PYVELOP_NAME} ({PYVELOP_VERSION})",
                 "name": "Mesh",
                 "sw_version": "",
+                "translation_key": "mesh",
             }
         elif target_type in (EntityType.DEVICE, EntityType.NODE):
             target = self._get_target()
