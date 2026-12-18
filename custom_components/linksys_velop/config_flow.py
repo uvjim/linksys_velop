@@ -575,7 +575,8 @@ def _is_mesh_by_host(hass: HomeAssistant, host: str) -> LinksysVelopConfigEntry 
 class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle the initial installation ConfigFlow."""
 
-    VERSION = 3
+    VERSION = 4
+    MINOR_VERSION = 0
 
     reauth_entry: LinksysVelopConfigEntry | None = None
 
