@@ -73,6 +73,29 @@
                 "state": {
                     "off": "No",
                     "on": "Yes"
+                },
+                "state_attributes": {
+                    "sunday": {
+                        "name": "Sunday"
+                    },
+                    "monday": {
+                        "name": "Monday"
+                    },
+                    "tuesday": {
+                        "name": "Tuesday"
+                    },
+                    "wednesday": {
+                        "name": "Wednesday"
+                    },
+                    "thursday": {
+                        "name": "Thursday"
+                    },
+                    "friday": {
+                        "name": "Friday"
+                    },
+                    "saturday": {
+                        "name": "Saturday"
+                    }
                 }
             },
             "channel_scanning": {
@@ -121,7 +144,51 @@
                 "name": "Speedtest Status"
             },
             "status": {
-                "name": "Status"
+                "name": "Status",
+                "state_attributes": {
+                    "band": {
+                        "name": "Band"
+                    },
+                    "connected": {
+                        "name": "Connected"
+                    },
+                    "guest_network": {
+                        "name": "Guest network"
+                    },
+                    "ip": {
+                        "name": "IP"
+                    },
+                    "ipv6": {
+                        "name": "IPv6"
+                    },
+                    "mac": {
+                        "name": "MAC"
+                    },
+                    "negotiated_mbps": {
+                        "name": "Negotiated speed (Mbps)"
+                    },
+                    "parent_id": {
+                        "name": "Parent ID"
+                    },
+                    "reservation": {
+                        "name": "IP reservation"
+                    },
+                    "reservation_description": {
+                        "name": "Reservation description"
+                    },
+                    "rssi_dbm": {
+                        "name": "Signal strength (dBm)"
+                    },
+                    "rssi_dbm_timestamp": {
+                        "name": "Signal strength timestamp"
+                    },
+                    "signal_strength": {
+                        "name": "Signal strength"
+                    },
+                    "type": {
+                        "name": "Connection type"
+                    }
+                }
             },
             "upnp_allow_change_settings": {
                 "name": "UPnP Allow Users to Configure"
@@ -130,7 +197,18 @@
                 "name": "UPnP Allow Users to Disable Internet"
             },
             "wan_status": {
-                "name": "WAN Status"
+                "name": "WAN Status",
+                "state_attributes": {
+                    "ip": {
+                        "name": "IP"
+                    },
+                    "dns": {
+                        "name": "DNS"
+                    },
+                    "mac": {
+                        "name": "MAC"
+                    }
+                }
             }
         },
         "button": {
@@ -307,6 +385,11 @@
         "sensor": {
             "available_storage": {
                 "name": "Available Storage",
+                "state_attributes": {
+                    "partitions": {
+                        "name": "Partitions"
+                    }
+                },
                 "unit_of_measurement": "partitions"
             },
             "backhaul_connection_type": {
@@ -337,10 +420,20 @@
             },
             "blocked_sites": {
                 "name": "Blocked Sites",
+                "state_attributes": {
+                    "sites": {
+                        "name": "Sites"
+                    }
+                },
                 "unit_of_measurement": "sites"
             },
             "connected_devices": {
                 "name": "Connected Devices",
+                "state_attributes": {
+                    "devices": {
+                        "name": "Devices"
+                    }
+                },
                 "unit_of_measurement": "devices"
             },
             "description": {
@@ -348,6 +441,11 @@
             },
             "dhcp_reservations": {
                 "name": "DHCP Reservations",
+                "state_attributes": {
+                    "reservations": {
+                        "name": "Reservations"
+                    }
+                },
                 "unit_of_measurement": "reservations"
             },
             "download_bandwidth": {
@@ -367,6 +465,11 @@
             },
             "guest_devices": {
                 "name": "Guest Devices",
+                "state_attributes": {
+                    "devices": {
+                        "name": "Devices"
+                    }
+                },
                 "unit_of_measurement": "devices"
             },
             "id": {
@@ -385,7 +488,12 @@
                 "name": "MAC"
             },
             "mac_filtering_addresses": {
-                "name": "Filtered MAC addresses"
+                "name": "Filtered MAC addresses",
+                "state_attributes": {
+                    "addresses": {
+                        "name": "Addresses"
+                    }
+                }
             },
             "mac_filtering_mode": {
                 "name": "MAC Filtering Mode",
@@ -416,17 +524,32 @@
             },
             "offline_devices": {
                 "name": "Offline Devices",
+                "state_attributes": {
+                    "devices": {
+                        "name": "Devices"
+                    }
+                },
                 "unit_of_measurement": "devices"
             },
             "online_devices": {
                 "name": "Online Devices",
+                "state_attributes": {
+                    "devices": {
+                        "name": "Devices"
+                    }
+                },
                 "unit_of_measurement": "devices"
             },
             "operating_system": {
                 "name": "Operating System"
             },
             "parent_name": {
-                "name": "Parent"
+                "name": "Parent",
+                "state_attributes": {
+                    "parent_ip": {
+                        "name": "Parent IP"
+                    }
+                }
             },
             "serial": {
                 "name": "Serial"
@@ -478,7 +601,12 @@
                 "name": "Internet Access"
             },
             "parental_control": {
-                "name": "Parental Control"
+                "name": "Parental Control",
+                "state_attributes": {
+                    "rules": {
+                        "name": "Rules"
+                    }
+                }
             },
             "upnp": {
                 "name": "UPnP"
