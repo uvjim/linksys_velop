@@ -15,9 +15,10 @@ from homeassistant.components.button import (
     ButtonEntityDescription,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pyvelop.mesh import SpeedtestResult
+from pyvelop.mesh import SpeedtestExitCode, SpeedtestResult
 from pyvelop.mesh_entity import DeviceEntity, NodeEntity
 
 from .const import (
@@ -215,26 +216,29 @@ async def async_start_speedtest(
     :param _is_placeholder: Unused boolean denoting whether the placeholder button was pressed.
     """
 
+    runtime_data = coordinator.config_entry.runtime_data
+    if runtime_data.speedtest_running:
+        raise HomeAssistantError("A speedtest is already running")
+
     def _handle_updates(progress: SpeedtestResult) -> None:
         """Update the speedtest data in the runtime."""
 
-        coordinator.config_entry.runtime_data.speedtest_data = progress
+        runtime_data.speedtest_data = progress
         coordinator.async_update_listeners()
 
-    await coordinator.api.async_start_speedtest(
-        wait=True, callback_func=_handle_updates
-    )
-
-    results: tuple[SpeedtestResult, ...] = (
-        await coordinator.api.async_get_speedtest_results(only_completed=True)
-    )
-    coordinator.config_entry.runtime_data.speedtest_data = max(
-        results,
-        key=lambda result: result.timestamp,
-        default=None,
-    )
-    coordinator.config_entry.runtime_data.speedtest_data = None
+    runtime_data.speedtest_running = True
     coordinator.async_update_listeners()
+    try:
+        result = await coordinator.api.async_start_speedtest(
+            wait=True, callback_func=_handle_updates
+        )
+        if result.exit_code == SpeedtestExitCode.NOT_AVAILABLE:
+            raise HomeAssistantError("Speedtest did not return a completed result")
+        runtime_data.speedtest_latest_complete = result
+    finally:
+        runtime_data.speedtest_data = None
+        runtime_data.speedtest_running = False
+        coordinator.async_update_listeners()
 
 
 def has_capability(capabilities: tuple[Mapping[str, Any], ...], name: str) -> bool:

@@ -250,7 +250,7 @@ def get_speedtest_data(
 ) -> StateType | dt.date | dt.datetime | Decimal:
     """Retrieve the specified property for Speedtest properties.
 
-    Priortiy is given to data when a Speedtest is in progress.
+    Priority is given to data when a Speedtest is in progress.
 
     :param coordinator:
     :param name:
@@ -260,8 +260,18 @@ def get_speedtest_data(
     speedtest_results: SpeedtestResult | None = (
         coordinator.config_entry.runtime_data.speedtest_data
     )
-    if speedtest_results is None and coordinator.data is not None:
-        speedtest_results = coordinator.data.speedtest_latest_complete.value
+    if speedtest_results is None:
+        # use the newest finished result, even if the mesh has not refreshed yet
+        completed_results = [
+            coordinator.config_entry.runtime_data.speedtest_latest_complete
+        ]
+        if coordinator.data is not None:
+            completed_results.append(coordinator.data.speedtest_latest_complete.value)
+        speedtest_results = max(
+            (result for result in completed_results if result is not None),
+            key=lambda result: result.timestamp,
+            default=None,
+        )
 
     if speedtest_results is None or not hasattr(speedtest_results, name):
         return None

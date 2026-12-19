@@ -413,7 +413,7 @@ def _plan_static_entities(
             name="Speedtest Status",
             target_type=EntityType.MESH,
             translation_key="speedtest_status",
-            value_fn=lambda _: bool(config.runtime_data.speedtest_data),
+            value_fn=lambda _: config.runtime_data.speedtest_running,
         )
         plans.extend(
             (

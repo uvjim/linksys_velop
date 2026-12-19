@@ -76,6 +76,10 @@ class LinksysVelopRuntimeData:
         LinksysVelopDeviceTrackerDataUpdateCoordinator | None
     ) = None
     speedtest_data: SpeedtestResult | None = None
+    # keep the finished result until the mesh catches up
+    speedtest_latest_complete: SpeedtestResult | None = None
+    # track whether a test started here is still running
+    speedtest_running: bool = False
 
 
 type LinksysVelopConfigEntry = ConfigEntry[LinksysVelopRuntimeData]
@@ -607,7 +611,17 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
     @override
     async def _async_update_data(self) -> MeshSnapshot | None:
 
-        return await self._async_get_mesh_data()
+        mesh_data = await self._async_get_mesh_data()
+        cached_result = self.config_entry.runtime_data.speedtest_latest_complete
+        if mesh_data is not None and cached_result is not None:
+            snapshot_result = mesh_data.speedtest_latest_complete.value
+            # once the mesh has this result or a newer one, use its data instead
+            if (
+                snapshot_result is not None
+                and snapshot_result.timestamp >= cached_result.timestamp
+            ):
+                self.config_entry.runtime_data.speedtest_latest_complete = None
+        return mesh_data
 
 
 def get_mesh_device_for_config_entry(
