@@ -69,11 +69,11 @@ these as the endpoint devices, such as a laptop, phone or tablet.
 
 ## Entities Provided
 
-All device entities are only available if the [UI Device](#ui-devices) is
-enabled.
+All device entities are only available if a [UI Device](#ui-devices) or the
+[`Device Browser`](#ui-devices) is enabled.
 
 Entities are only available if the required capability for that data is available
-on the Mesh.  For example, if the Mesh does not support the storage JNAP actions
+on the Mesh. For example, if the Mesh does not support the storage JNAP actions
 then the entities detailing storage partitions etc. will not be available.
 
 ### Binary Sensors
@@ -110,14 +110,12 @@ then the entities detailing storage partitions etc. will not be available.
 | Node | Reboot | ✔️ | |
 
 >
-> __N.B.__ There is deliberately no button provided to restart the Primary node
-by default.
-Restarting the Primary node will cause all nodes in the Mesh to reboot and
-I consider this to be quite a destructive action. There is no confirmation in
-the HASS UI when a button is pressed, so there is no time to warn anyone. If
-you'd like to reboot the Primary you node you must use the
-[Reboot Mesh](#actions) with the `acknowledge` flag provided, or the `Mesh: Reboot
-the Whole Mesh` button.
+> __N.B.__ There is deliberately no button provided to restart the primary node.
+Restarting the primary node will cause all nodes in the Mesh to reboot and this
+can be quite a destructive action. There is no confirmation in the Home Assistant
+frontend when a button is pressed, so there is no time to warn anyone. If you'd
+like to reboot the primary node you must use the [Reboot Mesh](#actions) with the
+`acknowledge` flag provided, or the `Mesh: Reboot the Whole Mesh` button.
 
 ### Device Trackers
 
@@ -126,8 +124,8 @@ install time and from reconfiguring the integration.
 
 Device trackers should be enabled by default and will be seen as entities of the
 mesh. This is achieved by adding the MAC address to the known connections for the
-Mesh device. You will see these in the HASS UI. When the tracker is removed, the
-MAC is also removed from the Mesh device.
+Mesh device. You will see these in the Home Assistant UI. When the tracker is
+removed, the MAC is also removed from the Mesh device.
 
 ### Event
 
@@ -138,15 +136,15 @@ Available events are: -
 | --- | --- | --- |
 | Mesh rebooted | When the Mesh data collection receives a response | This is the first response after the back off period |
 | Mesh rebooting | When either the service or button is used to reboot the Mesh | The Mesh is flagged as rebooting and will then back off carrying out updates for 30s |
-| New device found | When the integration carries out its normal polling period and a device with a new unique ID is found | The uniqued ID for comparison is the one provided by Linksys |
-| New node found | When the integration carries out its normal polling period and a node with a new unique ID is found | The uniqued ID for comparison is the one provided by Linksys |
+| New device found | When the integration carries out its normal polling period and a device with a new unique ID is found | The unique ID for comparison is the one provided by Linksys |
+| New node found | When the integration carries out its normal polling period and a node with a new unique ID is found | The unique ID for comparison is the one provided by Linksys |
 
 ### Select
 
 | Location | Name | Enabled by default | Primary value | Additional Information | Comments |
 | --- | --- | :---: | --- | --- | --- |
 | Device | Devices | ✔️ | Selected device to show in the UI | Allows selecting of a device to show the information for the Device Browser | Only available if [Device Browser](#entity-options) is enabled |
-| Device | Icon | ✔️ | | Set the ison based on a predefined list (the list matches that used by the Linksys App/Web UI) | The `entity_picture` attribute will be set if `node_images` are configured, see [Entity Options](#entity-options) |
+| Device | Icon | ✔️ | | Set the icon based on a predefined list (the list matches that used by the Linksys App/Web UI) | The `entity_picture` attribute will be set if `node_images` are configured, see [Entity Options](#entity-options) |
 | Mesh | Scheduled Reboot | ✔️ | The schedule used for the automatic reboot of the mesh | | See details [Scheduled Reboot on Linksys](https://support.linksys.com/kb/article/4960-en/) |
 
 ### Sensors
@@ -176,23 +174,23 @@ Available events are: -
 | Mesh | Speedtest Download Bandwidth | ✖️ | | | |
 | Mesh | Speedtest Last Run | ✖️ | Timestamp when a Speedtest was last executed | | |
 | Mesh | Speedtest Latency | ✖️ | | | |
-| Mesh | Speedtest Progress | ✖️ | Textual representation of the current stage in the Speetest execution | | |
+| Mesh | Speedtest Progress | ✖️ | Textual representation of the current stage in the Speedtest execution | | |
 | Mesh | Speedtest Result | ✖️ | | | |
 | Mesh | Speedtest Upload Bandwidth | ✖️ | | | |
 | Mesh | WAN IP | ✔️ | | | |
-| Node | Backhaul Friendly Strength | ✖️ | | | only available if using a wirless backhaul and is a secondary node |
+| Node | Backhaul Friendly Strength | ✖️ | | | only available if using a wireless backhaul and is a secondary node |
 | Node | Backhaul Last Checked | ✖️ | Timestamp of when the backhaul connection was last checked | | only available if a secondary node |
-| Node | Backhaul Signal Strength | ✖️ | RSSI value | | only available if using a wirless backhaul and is a secondary node |
+| Node | Backhaul Signal Strength | ✖️ | RSSI value | | only available if using a wireless backhaul and is a secondary node |
 | Node | Backhaul Speed | ✖️ | | | only available if a secondary node |
 | Node | Backhaul Type | ✔️ | Wired/Wireless | | only available if a secondary node |
 | Node | Connected Devices | ✔️ | Count of connected devices | List of online devices with the following details name, internal ID on the mesh, guest network, IPv4 address, IPv6 address, MAC, negotiated speed, connection type, Wi-Fi band, RSSI, timestamp for RSSI reading, signal strength, parent name | |
 | Node | Last Reboot | ✖️ | Timestamp when the node last rebooted | | It's unclear if the timer starts at boot time or based on a particular service |
-| Node | Last Update Check | ✖️ | Timestamp when the last check for a firmmware update was made | | |
+| Node | Last Update Check | ✖️ | Timestamp when the last check for a firmware update was made | | |
 | Node | Model | ✔️ | | | The `entity_picture` attribute will be set if `node_images` are configured, see [Entity Options](#entity-options) |
 | Node | Parent Name | ✔️ | | IP address of the parent | only available if a secondary node |
 | Node | Serial | ✔️ | | | |
 | Node | Type | ✔️ | Primary/Secondary | | |
-| Node | X Port Y | ✖️ | Negoiated speed in Mbps | The port type, port index and speed as returned by the API are set as attributes | X = port type, Y = port index |
+| Node | X Port Y | ✖️ | Negotiated speed in Mbps | The port type, port index and speed as returned by the API are set as attributes | X = port type, Y = port index |
 
 ### Switches
 
@@ -243,7 +241,7 @@ rules.
 3. Set to pause/block Internet access - this backs up the existing rules to the
 cache.
 4. Set to resume/unblock Internet access - this restores the cached rules.
-5. Set to resume/umblock Internet access - this removes all rules and doesn't
+5. Set to resume/unblock Internet access - this removes all rules and doesn't
 backup to the cache.
 
 ## Repairs
@@ -319,7 +317,7 @@ create automations based on a device signal strength, parent node or state
 (without using a `device tracker`). You would use a UI device if your intention
 was to also use the available values in automations or scripts.
 
-If you only need to occassionally look at these values then you can enable the
+If you only need to occasionally look at these values then you can enable the
 Device Browser option.
 
 ![Configure UI Devices](images/config_ui_devices.png)
@@ -359,8 +357,8 @@ not be very useful for you.
 
 * `Velop image path`: the path to the folder location containing the images to
   use for integration purposes. This is currently used for to set the entity
-  picture for various entities. It relies on the `http` integration from HASS,
-  details of which can be found at
+  picture for various entities. It relies on the `http` integration from Home
+  Assistant, details of which can be found at
   [Home Assistant HTTP Integration](https://www.home-assistant.io/integrations/http)
   , and more specifically
   [Home Assistant Hosting Files](https://www.home-assistant.io/integrations/http#hosting-files)
@@ -386,7 +384,7 @@ module.
 
 ### Debug Logging
 
-> This way of logging is most useful if there is an intermitent problem as it
+> This way of logging is most useful if there is an intermittent problem as it
 will continue logging until it is disabled again.
 
 Debug logging can be enabled in Home Assistant using the `logger`
