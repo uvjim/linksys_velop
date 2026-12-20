@@ -270,10 +270,7 @@ class LinksysVelopDeviceTrackerCoordinatorEntity(
         if devices is None:
             return None
 
-        return next(
-            (d for d in devices if d.unique_id.value == self.coordinator_context),
-            None,
-        )
+        return self.coordinator.get_device_by_id(self.coordinator_context)
 
 
 class LinksysVelopGeneralCoordinatorEntity(
@@ -339,17 +336,11 @@ class LinksysVelopGeneralCoordinatorEntity(
             if not velop_id:
                 return None
 
-            device = next(
-                (d for d in mesh.devices if d.unique_id.value == velop_id),
-                None,
-            )
+            device = self.coordinator.get_device_by_id(velop_id)
             if device is not None:
                 return device
 
-            return next(
-                (n for n in mesh.nodes if n.unique_id.value == velop_id),
-                None,
-            )
+            return self.coordinator.get_node_by_id(velop_id)
 
         return None
 

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
@@ -63,6 +63,23 @@ from .repairs import create_missing_ui_issue, create_tracker_issue
 
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+
+
+def _index_entities[T](
+    entities: Iterable[T],
+    key_fn: Callable[[T], str | None],
+) -> dict[str, T]:
+    """Index entities by ID, keeping the first entity for duplicate IDs.
+
+    :param entities: Entities to index.
+    :param key_fn: Function that returns an entity's ID, or None if it has no ID.
+    :returns: A dictionary mapping each ID to its first entity.
+    """
+    indexed: dict[str, T] = {}
+    for entity in entities:
+        if (key := key_fn(entity)) is not None:
+            indexed.setdefault(key, entity)
+    return indexed
 
 
 @dataclass
@@ -218,6 +235,26 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
             update_interval_secs=update_interval_secs,
         )
         self._initial_data: tuple[DeviceEntity, ...] | None = None
+        # cache id lookups and track the tuple they were built from
+        self._devices_by_id: dict[str, DeviceEntity] = {}
+        self._indexed_data: tuple[DeviceEntity, ...] | None = None
+
+    def get_device_by_id(self, device_id: str) -> DeviceEntity | None:
+        """Find a tracked device by its exact ID.
+
+        :param device_id: ID of the tracked device.
+        :returns: The matching device, or None if it is not in the current data.
+        """
+        data = self.data
+        if data is None:
+            return None
+        # a replacement tuple means the cached lookup needs rebuilding
+        if data is not self._indexed_data:
+            self._devices_by_id = _index_entities(
+                data, lambda device: device.unique_id.value
+            )
+            self._indexed_data = data
+        return self._devices_by_id.get(device_id)
 
     @override
     async def _async_setup(self) -> None:
@@ -264,10 +301,19 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
         if self._initial_data is not None:
             initial_data = self._initial_data
             self._initial_data = None
+            self._devices_by_id = _index_entities(
+                initial_data, lambda device: device.unique_id.value
+            )
+            self._indexed_data = initial_data
             return initial_data
 
         # retrieve data from the mesh
-        return await self._async_get_device_tracker_data()
+        data = await self._async_get_device_tracker_data()
+        self._devices_by_id = _index_entities(
+            data or (), lambda device: device.unique_id.value
+        )
+        self._indexed_data = data
+        return data
 
 
 class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator):
@@ -308,11 +354,54 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
         # data from setup, acts as a flag - reset after it is used
         self._setup_data: MeshSnapshot | None = None
 
+        self._devices_by_id: dict[str, DeviceEntity] = {}
+        self._nodes_by_id: dict[str, NodeEntity] = {}
+        self._indexed_mesh_data: MeshSnapshot | None = None
+
         # remember which device is shown by the placeholder
         self.selected_placeholder_velop_id: str | None = None
 
         # devices that we're waiting on an IP for before sending an event
         self._waiting_for_ip: set[str] = set()
+
+    def get_device_by_id(self, device_id: str) -> DeviceEntity | None:
+        """Find a device by its exact ID.
+
+        :param device_id: ID of the device.
+        :returns: The matching device, or None if it is not in the current mesh data.
+        """
+        if self.data is None:
+            return None
+        self._ensure_mesh_indexes()
+        return self._devices_by_id.get(device_id)
+
+    def get_node_by_id(self, node_id: str) -> NodeEntity | None:
+        """Find a node by its exact ID.
+
+        :param node_id: ID of the node.
+        :returns: The matching node, or None if it is not in the current mesh data.
+        """
+        if self.data is None:
+            return None
+        self._ensure_mesh_indexes()
+        return self._nodes_by_id.get(node_id)
+
+    def _ensure_mesh_indexes(self) -> None:
+        """Refresh indexes if coordinator data changed outside a poll.
+
+        :returns: None.
+        """
+        mesh_data = self.data
+        if mesh_data is None or mesh_data is self._indexed_mesh_data:
+            return
+
+        self._devices_by_id = _index_entities(
+            mesh_data.devices, lambda device: device.unique_id.value
+        )
+        self._nodes_by_id = _index_entities(
+            mesh_data.nodes, lambda node: node.unique_id.value
+        )
+        self._indexed_mesh_data = mesh_data
 
     @callback
     def async_set_placeholder_device(self, velop_id: str | None) -> None:
@@ -330,6 +419,9 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
         cur_node_serials: set[str],
         prev_device_ids: set[str],
         cur_device_ids: set[str],
+        *,
+        nodes_by_serial: dict[str, NodeEntity] | None = None,
+        devices_by_id: dict[str, DeviceEntity] | None = None,
     ) -> None:
         """Dispatch events for newly discovered nodes and devices.
 
@@ -338,7 +430,17 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
         :param cur_node_serials: current nodes serial numbers
         :param prev_device_ids: previously gathered device unique IDs.
         :param cur_device_ids: current device unique IDs.
+        :param nodes_by_serial: current nodes indexed by serial number.
+        :param devices_by_id: current devices indexed by unique ID.
         """
+        if nodes_by_serial is None:
+            nodes_by_serial = _index_entities(
+                mesh_data.nodes, lambda node: node.serial.value
+            )
+        if devices_by_id is None:
+            devices_by_id = _index_entities(
+                mesh_data.devices, lambda device: device.unique_id.value
+            )
 
         # new nodes
         if (
@@ -346,10 +448,7 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
             and prev_node_serials
         ):
             for serial in cur_node_serials - prev_node_serials:
-                if node_info := next(
-                    (node for node in mesh_data.nodes if node.serial.value == serial),
-                    None,
-                ):
+                if node_info := nodes_by_serial.get(serial):
                     async_dispatcher_send(
                         self.hass,
                         get_event_signal(
@@ -365,14 +464,7 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
         ):
             new_ids = (cur_device_ids - prev_device_ids).union(self._waiting_for_ip)
             for dev_id in new_ids:
-                if device_info := next(
-                    (
-                        device
-                        for device in mesh_data.devices
-                        if device.unique_id.value == dev_id
-                    ),
-                    None,
-                ):
+                if device_info := devices_by_id.get(dev_id):
                     has_ip = any(adi.ip or adi.ipv6 for adi in device_info.adapter_info)
                     wait_for_ip_enabled = self.config_entry.options.get(
                         CONF_EVENTS_WAIT_IP, DEF_EVENTS_WAIT_IP
@@ -416,13 +508,13 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
     def _sync_node_attributes(
         self,
         prev_nodes: tuple[NodeEntity, ...],
-        mesh_data: MeshSnapshot,
+        nodes_by_serial: dict[str, NodeEntity],
         device_registry: DeviceRegistry,
     ):
         """Update attributes for existing nodes.
 
         :param prev_nodes: `NodeEntity` objects from the previous data.
-        :param mesh_data: the current data.
+        :param nodes_by_serial: current nodes indexed by serial number.
         :param device_regiastry: `DeviceRegistry` object that should be updated.
         """
         for prev_node in prev_nodes:
@@ -431,9 +523,7 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                 continue
 
             dr_node = get_registry_device(self.hass, serial, self.config_entry.entry_id)
-            curr_node = next(
-                (n for n in mesh_data.nodes if n.serial.value == serial), None
-            )
+            curr_node = nodes_by_serial.get(serial)
             if not dr_node or not curr_node:
                 continue
 
@@ -470,15 +560,13 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
 
     def _sync_ui_devices(
         self,
-        mesh_data: MeshSnapshot,
         device_registry: DeviceRegistry,
-        current_devices: set[str],
+        devices_by_id: dict[str, DeviceEntity],
     ) -> None:
         """Synchronise UI device names and parent nodes, and handle missing devices.
 
-        :param mesh_data: current data from the mesh.
         :param device_registry: `DeviceRegistry` object that should be updated.
-        :param current_devices: Device unique IDs
+        :param devices_by_id: current devices indexed by unique ID.
         """
         ui_devices = self.config_entry.options.get(CONF_UI_DEVICES, [])
         placeholder_id = self.config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
@@ -490,9 +578,7 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
             dr_ui_device = get_registry_device(
                 self.hass, ui_id, self.config_entry.entry_id
             )
-            cur_ui_entity = next(
-                (d for d in mesh_data.devices if d.unique_id.value == ui_id), None
-            )
+            cur_ui_entity = devices_by_id.get(ui_id)
 
             # device exists in mesh and registry -> update name and parent if changed
             if cur_ui_entity and dr_ui_device:
@@ -520,7 +606,7 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                     device_registry.async_update_device(dr_ui_device.id, **updates)
 
             # device is missing from current mesh data
-            elif ui_id not in current_devices:
+            elif ui_id not in devices_by_id:
                 if dr_ui_device:
                     create_missing_ui_issue(
                         self.hass, self.config_entry, dr_ui_device, ui_id
@@ -565,16 +651,22 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                 raise UpdateFailed(type(exc).__name__) from exc
 
         # index the current details for comparison
-        cur_node_serials = {n.serial.value for n in mesh_data.nodes if n.serial.value}
-        cur_device_ids = set()
-        cur_device_ids = {
-            d.unique_id.value for d in mesh_data.devices if d.unique_id.value
-        }
+        nodes_by_id = _index_entities(
+            mesh_data.nodes, lambda node: node.unique_id.value
+        )
+        nodes_by_serial = _index_entities(
+            mesh_data.nodes, lambda node: node.serial.value
+        )
+        devices_by_id = _index_entities(
+            mesh_data.devices, lambda device: device.unique_id.value
+        )
+        cur_node_serials = {serial for serial in nodes_by_serial if serial}
+        cur_device_ids = {device_id for device_id in devices_by_id if device_id}
 
         # sync the data
         device_registry = dr.async_get(self.hass)
-        self._sync_node_attributes(prev_nodes, mesh_data, device_registry)
-        self._sync_ui_devices(mesh_data, device_registry, cur_device_ids)
+        self._sync_node_attributes(prev_nodes, nodes_by_serial, device_registry)
+        self._sync_ui_devices(device_registry, devices_by_id)
         self._handle_missing_nodes(prev_node_serials, cur_node_serials, device_registry)
         self._dispatch_new_entities(
             mesh_data,
@@ -582,8 +674,13 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
             cur_node_serials,
             prev_device_ids,
             cur_device_ids,
+            nodes_by_serial=nodes_by_serial,
+            devices_by_id=devices_by_id,
         )
 
+        self._devices_by_id = devices_by_id
+        self._nodes_by_id = nodes_by_id
+        self._indexed_mesh_data = mesh_data
         return mesh_data
 
     async def _async_setup(self) -> None:

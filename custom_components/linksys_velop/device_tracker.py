@@ -66,9 +66,8 @@ async def async_setup_entry(
         return
 
     for tracked_device in config_entry.options.get(CONF_DEVICE_TRACKERS, []):
-        device = next(
-            (d for d in mesh_data.devices if d.unique_id.value == tracked_device),
-            None,
+        device = config_entry.runtime_data.coordinator_general.get_device_by_id(
+            tracked_device
         )
         if (
             device is not None
