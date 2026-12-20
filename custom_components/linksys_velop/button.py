@@ -265,9 +265,8 @@ ENTITIES: Mapping[str, tuple[LinksysVelopButtonEntityDescription, ...]] = (
             "DELETE_DEVICE": (
                 LinksysVelopButtonEntityDescription(
                     availability_fn=lambda target: (
-                        not target.status.value
-                        if isinstance(target, DeviceEntity)
-                        else True
+                        isinstance(target, DeviceEntity)
+                        and target.status.value is False
                     ),
                     key="",
                     name="Delete",

@@ -207,6 +207,10 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
             return False
 
         target: TargetEntityType = self._get_target()
+        availability_fn = self.entity_description.availability_fn
+
+        if target is None:
+            return availability_fn is None or availability_fn(target)
 
         if not isinstance(target, (DeviceEntity, NodeEntity)):
             return True
@@ -234,7 +238,6 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
                 return False
 
         # apply any extra availability rule defined for this entity
-        availability_fn = self.entity_description.availability_fn
         return availability_fn is None or availability_fn(target)
 
 
