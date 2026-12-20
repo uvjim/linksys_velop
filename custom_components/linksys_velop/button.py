@@ -156,7 +156,7 @@ async def async_start_channel_scan(
 ) -> None:
     """Start the channel scan.
 
-    Responsible for flagging the bocking task and waiting for the channel scan to finish.
+    Responsible for flagging the blocking task and waiting for the channel scan to finish.
 
     :param coordinator: The data update coordinator used to refresh the mesh state.
     :param _: Unused target entity type.
@@ -165,14 +165,15 @@ async def async_start_channel_scan(
 
     # flag as an intensive task running
     coordinator.config_entry.runtime_data.blocking_tasks.add(BlockingTasks.CHANNEL_SCAN)
-    # force refresh so the state is picked up - it'll be rejected but the binary sensor should change status
-    await coordinator.async_refresh()
 
-    # start the channel scan
-    await coordinator.api.async_start_channel_scan()
-
-    # region #-- wait for the channel scan to finish --#
     try:
+        # force refresh so the state is picked up
+        await coordinator.async_refresh()
+
+        # start the channel scan
+        await coordinator.api.async_start_channel_scan()
+
+        # wait for the channel scan to finish
         while True:
             await asyncio.sleep(2)  # sleep first to let the scan start
             csi: MappingProxyType[str, Any] = (
@@ -185,8 +186,6 @@ async def async_start_channel_scan(
             BlockingTasks.CHANNEL_SCAN
         )
         await coordinator.async_refresh()
-
-    # endregion
 
 
 async def async_start_check_for_updates(
