@@ -41,8 +41,6 @@ from . import LinksysVelopConfigEntry
 from .const import (
     CONF_ALLOW_MESH_REBOOT,
     CONF_API_REQUEST_TIMEOUT,
-    CONF_DEVICE_TRACKERS,
-    CONF_DEVICE_TRACKERS_TO_REMOVE,
     CONF_EVENTS_OPTIONS,
     CONF_EVENTS_WAIT_IP,
     CONF_FLOW_NAME,
@@ -69,7 +67,6 @@ from .const import (
 from .helpers import (
     async_get_device_labels,
     async_get_integration_version,
-    get_tracker_ui_device_conflicts,
 )
 from .logger import Logger
 
@@ -150,17 +147,14 @@ class Steps(StrEnum):
     """Define the steps vailable to the config flow."""
 
     ENTITY_OPTIONS = auto()
-    DEVICE_TRACKERS = auto()
     EVENTS = auto()
     FINISH = auto()
-    GATHER_DETAILS = auto()
     INIT = auto()
     LOGGING = auto()
     MESH_DELAY = auto()
     MESH_INITIALISE = auto()
     REAUTH_CONFIRM = auto()
     TIMERS = auto()
-    TRACKER_UI_DEVICE_CONFLICT = auto()
     UI_DEVICE = auto()
     USER = auto()
 
@@ -208,67 +202,6 @@ def _build_schema_multi_select(
         config["translation_key"] = translation_key
 
     return selector.SelectSelector(config=selector.SelectSelectorConfig(**config))
-
-
-def _build_schema_step_device_trackers(
-    user_input: Mapping[str, Any],
-    *,
-    multi_select_contents: Mapping[str, str],
-    **_: Any,
-) -> vol.Schema:
-    """Build the device-tracker selection schema.
-
-    :param user_input: Previously submitted config-flow input.
-    :param multi_select_contents: Available tracker values and labels.
-    :returns: The schema for the device-trackers step.
-    """
-    selected_trackers = [
-        tracker
-        for tracker in _get_input_default(user_input, CONF_DEVICE_TRACKERS, [])
-        if tracker in multi_select_contents
-    ]
-
-    return vol.Schema(
-        {
-            vol.Optional(
-                CONF_DEVICE_TRACKERS,
-                default=selected_trackers,
-            ): _build_schema_multi_select(
-                contents=multi_select_contents,
-            )
-        }
-    )
-
-
-def _build_schema_step_tracker_ui_device_conflict(
-    user_input: Mapping[str, Any],
-    *,
-    multi_select_contents: Mapping[str, str],
-    **_: Any,
-) -> vol.Schema:
-    """Build the schema for resolving tracker and UI-device conflicts.
-
-    :param user_input: Previously submitted choices used to populate defaults.
-    :param multi_select_contents: Conflicting Velop device IDs and their names.
-    :returns: A schema requiring a winning type for each conflicting device.
-    """
-    schema = {}
-    for device_name in multi_select_contents.values():
-        field_name = device_name
-        marker = (
-            vol.Required(field_name, default=user_input[field_name])
-            if field_name in user_input
-            else vol.Required(field_name)
-        )
-        schema[marker] = selector.SelectSelector(
-            config=selector.SelectSelectorConfig(
-                mode=selector.SelectSelectorMode.DROPDOWN,
-                options=["tracker", "ui_device"],
-                translation_key="tracker_ui_device_conflict",
-            )
-        )
-
-    return vol.Schema(schema)
 
 
 def _build_schema_step_entity_options(
@@ -541,13 +474,11 @@ _SCHEMA_BUILDERS: dict[
     Steps,
     Callable[..., vol.Schema],
 ] = {
-    Steps.DEVICE_TRACKERS: _build_schema_step_device_trackers,
     Steps.ENTITY_OPTIONS: _build_schema_step_entity_options,
     Steps.EVENTS: _build_schema_step_events,
     Steps.LOGGING: _build_schema_step_logging,
     Steps.REAUTH_CONFIRM: _build_schema_step_reauth_confirm,
     Steps.TIMERS: _build_schema_step_timers,
-    Steps.TRACKER_UI_DEVICE_CONFLICT: _build_schema_step_tracker_ui_device_conflict,
     Steps.UI_DEVICE: _build_schema_step_ui_devices,
     Steps.USER: _build_schema_step_user,
 }
@@ -583,6 +514,7 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self):
         """Initialise."""
         self._error_details: ErrorDetails = ErrorDetails()
+        self._data: dict[str, Any] = {}
         self._mesh: Mesh | None = None
         self._options: dict[str, Any] = {}
         self.task_delay: asyncio.Task[None] | None = None
@@ -608,43 +540,6 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return mesh
 
-    async def async_step_device_trackers(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Allow the user to select the device trackers for presence detection.
-
-        :param user_input: User-provided configuration data, or `None` when
-        the form has not yet been submitted.
-        :returns: The next config flow result.
-        """
-
-        devices: dict[str, str] = {}
-
-        if user_input is not None:
-            self._options.update(user_input)
-            return await self.async_step_finish()
-
-        if self._mesh is not None:
-            devices = await async_get_device_labels(self._mesh)
-
-        placeholders: dict[str, str] = {
-            "docs_url": str(await _get_integration_docs_url(self.hass)),
-            "flow_name": self.context.get(CONF_TITLE_PLACEHOLDERS, {}).get(
-                CONF_FLOW_NAME, DEF_FLOW_NAME
-            ),
-        }
-        errors, placeholders = self._error_details.consume(placeholders)
-
-        return self.async_show_form(
-            step_id=Steps.DEVICE_TRACKERS,
-            data_schema=_build_schema_step(  # type: ignore
-                Steps.DEVICE_TRACKERS, self._options, multi_select_contents=devices
-            ),
-            description_placeholders=placeholders,
-            errors=errors,
-            last_step=False,
-        )
-
     async def async_step_finish(self, *args) -> config_entries.ConfigFlowResult:
         """Finalise the configuration entry.
 
@@ -661,7 +556,7 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_FLOW_NAME, DEF_FLOW_NAME
             )
             return self.async_create_entry(
-                title=flow_name, data={}, options=self._options
+                title=flow_name, data=self._data, options=self._options
             )
 
     async def async_step_mesh_delay(
@@ -899,7 +794,7 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._options[CONF_API_REQUEST_TIMEOUT] = DEF_API_REQUEST_TIMEOUT
             self._options.update(user_input)
-            return await self.async_step_device_trackers()
+            return await self.async_step_ui_device()
 
         if not self.unique_id:
             # get the unique_id
@@ -927,6 +822,46 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders=placeholders,
             errors=errors,
             last_step=False,
+        )
+
+    async def async_step_ui_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Select the devices to create in Home Assistant."""
+        if user_input is not None:
+            self._options.update(user_input)
+            selected_devices = list(user_input.get(CONF_UI_DEVICES, []))
+            if self._options.get(CONF_SELECT_TEMP_UI_DEVICE):
+                placeholder_id = self._data.get(
+                    CONF_UI_PLACEHOLDER_DEVICE_ID
+                ) or str(uuid.uuid4())
+                self._data[CONF_UI_PLACEHOLDER_DEVICE_ID] = placeholder_id
+                selected_devices.append(placeholder_id)
+            else:
+                self._data.pop(CONF_UI_PLACEHOLDER_DEVICE_ID, None)
+            self._options[CONF_UI_DEVICES] = selected_devices
+            return await self.async_step_finish()
+
+        if self._mesh is None:
+            raise RuntimeError("Mesh has not been initialised")
+
+        devices = await async_get_device_labels(self._mesh)
+        placeholders: dict[str, str] = {
+            "docs_url": str(await _get_integration_docs_url(self.hass)),
+            "flow_name": self.context.get(CONF_TITLE_PLACEHOLDERS, {}).get(
+                CONF_FLOW_NAME, DEF_FLOW_NAME
+            ),
+        }
+        errors, placeholders = self._error_details.consume(placeholders)
+
+        return self.async_show_form(
+            step_id=Steps.UI_DEVICE,
+            data_schema=_build_schema_step(  # type: ignore
+                Steps.UI_DEVICE, self._options, multi_select_contents=devices
+            ),
+            description_placeholders=placeholders,
+            errors=errors,
+            last_step=True,
         )
 
     async def async_step_unignore(
@@ -1012,55 +947,8 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         self._data: dict[str, Any] = {}
         self._devices: dict[str, str] | None = None
-        self._tracker_ui_device_conflicts: set[str] = set()
         self._error_details: ErrorDetails = ErrorDetails()
         self._options: dict[str, Any] = {}
-
-    def _update_tracker_ui_device_conflicts(self) -> None:
-        """Store the conflicts between the current tracker and UI-device selections."""
-        self._tracker_ui_device_conflicts = get_tracker_ui_device_conflicts(
-            self._options.get(CONF_DEVICE_TRACKERS, []),
-            self._options.get(CONF_UI_DEVICES, []),
-            self._data.get(CONF_UI_PLACEHOLDER_DEVICE_ID),
-        )
-
-    async def async_step_device_trackers(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Manage the device trackers.
-
-        :param user_input: User-provided configuration data, or `None` when
-        the form has not yet been submitted.
-        :returns: The next config flow result.
-        """
-
-        if user_input is not None:
-            self._options.update(user_input)
-            self._update_tracker_ui_device_conflicts()
-            return await self.async_step_ui_device()
-
-        # retrieve devices
-        if self._devices is None:
-            mesh_api: Mesh = self.config_entry.runtime_data.api
-            self._devices = await async_get_device_labels(mesh_api)
-
-        placeholders: dict[str, str] = {
-            "docs_url": str(await _get_integration_docs_url(self.hass)),
-            "flow_name": self.config_entry.title,
-        }
-        errors, placeholders = self._error_details.consume(placeholders)
-
-        return self.async_show_form(
-            step_id=Steps.DEVICE_TRACKERS,
-            data_schema=_build_schema_step(  # type: ignore
-                Steps.DEVICE_TRACKERS,
-                self._options,
-                multi_select_contents=self._devices,
-            ),
-            description_placeholders=placeholders,
-            errors=errors,
-            last_step=False,
-        )
 
     async def async_step_entity_options(
         self, user_input: dict[str, Any] | None = None
@@ -1130,20 +1018,6 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         :returns: The next config flow result.
         """
 
-        # set device trackers no longer required to be removed
-        prev_trackers: set[str] = set(
-            self.config_entry.options.get(CONF_DEVICE_TRACKERS, [])
-        )
-        self._data.update(
-            {
-                CONF_DEVICE_TRACKERS_TO_REMOVE: list(
-                    prev_trackers.difference(
-                        set(self._options.get(CONF_DEVICE_TRACKERS, []))
-                    )
-                )
-            }
-        )
-
         # set ui devices to remove if no longer needed
         ui_device_id: str | None = self._data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
         prev_ui_devices: set[str] = set(
@@ -1195,7 +1069,6 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         menu_options: tuple[str, ...] = (
             Steps.TIMERS,
-            Steps.DEVICE_TRACKERS,
             Steps.UI_DEVICE,
             Steps.EVENTS,
             Steps.ENTITY_OPTIONS,
@@ -1240,7 +1113,7 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             if CONF_API_REQUEST_TIMEOUT not in self._options:
                 self._options[CONF_API_REQUEST_TIMEOUT] = DEF_API_REQUEST_TIMEOUT
             self._options.update(user_input)
-            return await self.async_step_device_trackers()
+            return await self.async_step_ui_device()
 
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
         errors, placeholders = self._error_details.consume(placeholders)
@@ -1248,61 +1121,6 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         return self.async_show_form(
             step_id=Steps.TIMERS,
             data_schema=_build_schema_step(Steps.TIMERS, self._options),  # type: ignore
-            description_placeholders=placeholders,
-            errors=errors,
-            last_step=False,
-        )
-
-    async def async_step_tracker_ui_device_conflict(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Resolve devices selected as both trackers and UI devices.
-
-        :param user_input: User choices for each conflicting device, or `None` when displaying the form.
-        :returns: The next config-flow result.
-        """
-        if not self._tracker_ui_device_conflicts:
-            return await self.async_step_events()
-
-        if user_input is not None:
-            tracker_ids = list(self._options.get(CONF_DEVICE_TRACKERS, []))
-            ui_device_ids = list(self._options.get(CONF_UI_DEVICES, []))
-            for device_id in sorted(self._tracker_ui_device_conflicts):
-                device_name = (self._devices or {}).get(device_id, device_id)
-                field_name = device_name
-                winner = user_input[field_name]
-                if winner == "tracker":
-                    ui_device_ids = [
-                        ui_id for ui_id in ui_device_ids if ui_id != device_id
-                    ]
-                elif winner == "ui_device":
-                    tracker_ids = [
-                        tracker_id
-                        for tracker_id in tracker_ids
-                        if tracker_id != device_id
-                    ]
-                else:
-                    raise ValueError(f"Unexpected conflict resolution: {winner}")
-
-            self._options[CONF_DEVICE_TRACKERS] = tracker_ids
-            self._options[CONF_UI_DEVICES] = ui_device_ids
-            self._update_tracker_ui_device_conflicts()
-            return await self.async_step_events()
-
-        conflict_devices = {
-            device_id: (self._devices or {}).get(device_id, device_id)
-            for device_id in sorted(self._tracker_ui_device_conflicts)
-        }
-        placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
-        errors, placeholders = self._error_details.consume(placeholders)
-
-        return self.async_show_form(
-            step_id=Steps.TRACKER_UI_DEVICE_CONFLICT,
-            data_schema=_build_schema_step(  # type: ignore
-                Steps.TRACKER_UI_DEVICE_CONFLICT,
-                {},
-                multi_select_contents=conflict_devices,
-            ),
             description_placeholders=placeholders,
             errors=errors,
             last_step=False,
@@ -1320,9 +1138,6 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
 
         if user_input is not None:
             self._options.update(user_input)
-            self._update_tracker_ui_device_conflicts()
-            if self._tracker_ui_device_conflicts:
-                return await self.async_step_tracker_ui_device_conflict()
             return await self.async_step_events()
 
         # retrieve devices
