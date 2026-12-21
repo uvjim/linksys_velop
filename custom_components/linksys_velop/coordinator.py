@@ -18,7 +18,6 @@ from homeassistant.exceptions import (
     ConfigEntryError,
 )
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceRegistry
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -36,7 +35,6 @@ from pyvelop.mesh_entity import DeviceEntity, NodeEntity, NodeType
 
 from .const import (
     CONF_API_REQUEST_TIMEOUT,
-    CONF_DEVICE_TRACKERS,
     CONF_EVENTS_OPTIONS,
     CONF_EVENTS_WAIT_IP,
     CONF_SCAN_INTERVAL_DEVICE_TRACKER,
@@ -55,9 +53,9 @@ from .exceptions import (
     CoordinatorTimeout,
     GeneralException,
 )
-from .helpers import generate_unique_id, get_event_signal, get_registry_device
+from .helpers import get_event_signal, get_registry_device
 from .logger import Logger
-from .repairs import create_missing_ui_issue, create_tracker_issue
+from .repairs import create_missing_ui_issue
 
 # endregion
 
@@ -289,7 +287,6 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
                 self.config_entry,
             )
         except MeshDeviceNotFoundResponse as exc:
-            handle_missing_trackers(self.hass, self.config_entry, exc.missing)
             return exc.found
         except MeshException as exc:
             raise UpdateFailed(type(exc).__name__) from exc
@@ -719,45 +716,6 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
             ):
                 self.config_entry.runtime_data.speedtest_latest_complete = None
         return mesh_data
-
-
-def handle_missing_trackers(
-    hass: HomeAssistant,
-    config_entry: LinksysVelopConfigEntry,
-    missing_ids: tuple[str, ...],
-) -> None:
-    """Create repairs or remove unregistered trackers missing from the mesh."""
-    entity_registry = er.async_get(hass)
-    config_entities = er.async_entries_for_config_entry(
-        entity_registry, config_entry.entry_id
-    )
-
-    for tracker_id in missing_ids:
-        unique_id = generate_unique_id(config_entry.entry_id, tracker_id)
-        entity = next((e for e in config_entities if e.unique_id == unique_id), None)
-
-        if entity:
-            create_tracker_issue(hass, config_entry, entity, tracker_id)
-        else:
-            remove_tracker_from_options(hass, config_entry, tracker_id)
-
-
-def remove_tracker_from_options(
-    hass: HomeAssistant, config_entry: LinksysVelopConfigEntry, tracker_id: str
-) -> None:
-    """Remove a missing tracker from the config entry options.
-
-    :param hass: Home Assistant root object.
-    :param config_entry: Config entry to remove the UI device from.
-    :param tracker_id: ID of the tracker to remove.
-    """
-    options = {**config_entry.options}
-    trackers = list(options.get(CONF_DEVICE_TRACKERS, []))
-
-    if tracker_id in trackers:
-        trackers.remove(tracker_id)
-        options[CONF_DEVICE_TRACKERS] = trackers
-        hass.config_entries.async_update_entry(config_entry, options=options)
 
 
 def remove_ui_device_from_options(

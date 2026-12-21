@@ -52,8 +52,9 @@ DEF_SCAN_INTERVAL: int = 60
 DEF_SCAN_INTERVAL_DEVICE_TRACKER: int = 10
 DEF_SELECT_TEMP_UI_DEVICE: bool = False
 
-ISSUE_MISSING_DEVICE_TRACKER: str = "missing_device_tracker"
 ISSUE_MISSING_UI_DEVICE: str = "missing_ui_device"
+# Retained to clear repairs created by earlier versions.
+ISSUE_MISSING_DEVICE_TRACKER: str = "missing_device_tracker"
 ISSUE_TRACKER_UI_DEVICE_CONFLICT: str = "tracker_ui_device_conflict"
 
 MIN_HA_VERSION: str = "2026.8.0"

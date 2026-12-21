@@ -237,8 +237,8 @@ class LinksysVelopDeviceTrackerEntity(
     def unique_id(self) -> str | None:
         """Return the integration-generated tracker unique ID.
 
-        ScannerEntity convention uses the MAC as the unique ID, but tracker cleanup
-        and repair flows depend on this integration's generated ID.
+        ScannerEntity convention uses the MAC as the unique ID, but existing
+        tracker entities use this integration's generated ID.
         """
         return generate_unique_id(
             self.coordinator.config_entry.entry_id,

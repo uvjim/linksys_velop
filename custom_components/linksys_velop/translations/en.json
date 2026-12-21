@@ -687,17 +687,6 @@
         }
     },
     "issues": {
-        "missing_device_tracker": {
-            "title": "{device_name} is missing",
-            "fix_flow": {
-                "step": {
-                    "confirm_removal": {
-                        "title": "Remove the device tracker",
-                        "description": "{device_name} is no longer on the Mesh or it's unique ID has changed. Click submit to remove the device tracker from Home Assistant."
-                    }
-                }
-            }
-        },
         "missing_ui_device": {
             "title": "UI device is missing: {device_name}",
             "fix_flow": {
@@ -705,20 +694,6 @@
                     "confirm_removal": {
                         "title": "Remove the device",
                         "description": "The {device_name} UI device is no longer on the Mesh or it's unique ID has changed. Click submit to remove it from Home Assistant."
-                    }
-                }
-            }
-        },
-        "tracker_ui_device_conflict": {
-            "title": "{flow_name}: {device_name} is selected as both a tracker and a UI device",
-            "fix_flow": {
-                "step": {
-                    "resolve": {
-                        "title": "Resolve the device role",
-                        "description": "Choose whether {device_name} should remain a device tracker or a UI device. It will be removed from the other selection automatically.",
-                        "data": {
-                            "device_role": "Device role"
-                        }
                     }
                 }
             }
@@ -786,12 +761,6 @@
         }
     },
     "selector": {
-        "tracker_ui_device_conflict": {
-            "options": {
-                "tracker": "Keep as a device tracker",
-                "ui_device": "Keep as a UI device"
-            }
-        },
         "events_options": {
             "options": {
                 "mesh_rebooted": "Mesh rebooted",

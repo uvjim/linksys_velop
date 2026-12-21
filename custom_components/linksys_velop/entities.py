@@ -21,7 +21,6 @@ from pyvelop.mesh import MeshSnapshot
 from pyvelop.mesh_entity import ConnectionType, DeviceEntity, NodeEntity, NodeType
 
 from .const import (
-    CONF_DEVICE_TRACKERS,
     CONF_NODE_IMAGES,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DOMAIN,
@@ -94,7 +93,6 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
         :returns: A configured DeviceInfo object or None if no info is available.
         """
         mac: str | None = None
-        tracked_device_id: str | None = None
         target_type = self.entity_description.target_type
 
         if target_type == EntityType.MESH:
@@ -112,7 +110,6 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
             target = self._get_target()
             if isinstance(target, DeviceEntity) or target is None:
                 if target is not None:
-                    tracked_device_id = target.unique_id.value
                     mac = next(
                         (
                             adi.mac
@@ -177,18 +174,8 @@ class LinksysVelopBaseCoordinatorEntity[T: LinksysVelopDataUpdateCoordinator](
         else:
             return None
 
-        # A tracker MAC is already connected to the Mesh device. Avoid giving
-        # an overlapping UI device the same registry identity while its repair
-        # is pending.
-        tracker_ids = self.coordinator.config_entry.options.get(
-            CONF_DEVICE_TRACKERS, []
-        )
-        has_tracker_ui_device_conflict = target_type == EntityType.DEVICE and (
-            self._target_id in tracker_ids or tracked_device_id in tracker_ids
-        )
-
         # add MAC connections
-        if mac is not None and not has_tracker_ui_device_conflict:
+        if mac is not None:
             device_info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
 
         return DeviceInfo(**device_info)
