@@ -25,6 +25,7 @@ from .const import (
     CONF_ALLOW_MESH_REBOOT,
     CONF_EVENTS_OPTIONS,
     CONF_UI_DEVICES,
+    CONF_UI_PLACEHOLDER_DEVICE_ID,
     DEF_ALLOW_MESH_REBOOT,
     DEF_EVENTS_OPTIONS,
     EventSubTypes,
@@ -52,6 +53,7 @@ from .logger import Logger
 # endregion
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+CAP_CLEAR_PLACEHOLDER_SELECTION: str = "CLEAR_PLACEHOLDER_SELECTION"
 CAP_REBOOT: str = "REBOOT"
 
 
@@ -66,6 +68,21 @@ class LinksysVelopButtonEntityDescription(
         [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType, bool],
         Awaitable[None],
     ]
+
+
+async def async_clear_placeholder_selection(
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
+    _device: TargetEntityType,
+    is_placeholder: bool,
+) -> None:
+    """Clear the device selected by the placeholder.
+
+    :param coordinator: The data update coordinator used to update the selection.
+    :param _device: Unused device currently selected by the placeholder.
+    :param is_placeholder: Whether the placeholder button was pressed.
+    """
+    if is_placeholder:
+        coordinator.async_set_placeholder_device(None)
 
 
 async def async_delete_device(
@@ -262,6 +279,17 @@ def has_capability(capabilities: tuple[Mapping[str, Any], ...], name: str) -> bo
 ENTITIES: Mapping[str, tuple[LinksysVelopButtonEntityDescription, ...]] = (
     MappingProxyType(
         {
+            CAP_CLEAR_PLACEHOLDER_SELECTION: (
+                LinksysVelopButtonEntityDescription(
+                    availability_fn=lambda target: isinstance(target, DeviceEntity),
+                    key="",
+                    name="Clear Selection",
+                    placeholder_only=True,
+                    press_fn=async_clear_placeholder_selection,
+                    target_type=EntityType.DEVICE,
+                    translation_key="clear_selection",
+                ),
+            ),
             "DELETE_DEVICE": (
                 LinksysVelopButtonEntityDescription(
                     availability_fn=lambda target: (
@@ -347,6 +375,7 @@ def _plan_static_entities(
     """
     config = coordinator.config_entry
     mesh = coordinator.data
+    placeholder_id = config.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID)
     plans = [
         build_entity_plan(
             platform=ENTITY_DOMAIN,
@@ -354,7 +383,9 @@ def _plan_static_entities(
             scope=EntityType.DEVICE,
             descriptions=ENTITIES,
             is_supported=lambda capability: True,
-            can_create=lambda description: True,
+            can_create=lambda description, device_id=device_id: (
+                not description.placeholder_only or device_id == placeholder_id
+            ),
         )
         for device_id in config.options.get(CONF_UI_DEVICES, [])
     ]
