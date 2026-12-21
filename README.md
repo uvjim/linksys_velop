@@ -102,6 +102,7 @@ then the entities detailing storage partitions etc. will not be available.
 
 | Location | Name | Enabled by default | Comments |
 | --- | --- | :---: | --- |
+| Device | Clear Selection | ✔️ | Only created for the [Device Browser](#ui-devices) |
 | Device | Delete | ✔️ | |
 | Mesh | Check for Updates | ✔️ | |
 | Mesh | Reboot the Whole Mesh | ✖️ | See [Entity Options](#entity-options) |
