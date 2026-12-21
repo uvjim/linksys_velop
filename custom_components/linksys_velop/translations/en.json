@@ -218,6 +218,9 @@
             "check_for_updates": {
                 "name": "Check for Updates"
             },
+            "clear_selection": {
+                "name": "Clear Selection"
+            },
             "delete": {
                 "name": "Delete"
             },

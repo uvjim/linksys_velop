@@ -15,6 +15,9 @@
             "check_for_updates": {
                 "default": "mdi:update"
             },
+            "clear_selection": {
+                "default": "mdi:selection-remove"
+            },
             "delete": {
                 "default": "mdi:delete"
             },
