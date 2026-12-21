@@ -15,7 +15,7 @@ from .entities import (
     LinksysVelopEntityDescription,
     combine_entity_plans,
 )
-from .helpers import generate_unique_id, remove_velop_entity_from_registry
+from .helpers import generate_unique_id, remove_velop_entities_from_registry
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -81,10 +81,12 @@ def setup_entity_platform[DescriptionT: LinksysVelopEntityDescription](
         generate_unique_id(target_id, description.name)
         for target_id, description in initial_plan.create
     }
-    for unique_id in initial_plan.remove - expected_ids:
-        remove_velop_entity_from_registry(
-            coordinator.hass, config_entry.entry_id, unique_id, planned.platform
-        )
+    remove_velop_entities_from_registry(
+        coordinator.hass,
+        config_entry.entry_id,
+        initial_plan.remove - expected_ids,
+        planned.platform,
+    )
 
     # add entities that are not tied to individual nodes
     static_entities = planned.create_entities(coordinator, static_plan)

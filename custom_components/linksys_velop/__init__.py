@@ -41,7 +41,7 @@ from .helpers import (
     async_get_integration_version,
     generate_unique_id,
     remove_velop_device_from_registry,
-    remove_velop_entity_from_registry,
+    remove_velop_entities_from_registry,
 )
 from .logger import Logger
 from .repairs import create_or_clear_tracker_ui_device_conflict_issues
@@ -89,13 +89,10 @@ def _convert_mlo_entity_unique_id(
     old_suffix = "-muti-link-operation-mlo"
     new_suffix = "-multi-link-operation-mlo"
 
-    if (
-        entity.domain == Platform.BINARY_SENSOR
-        and entity.unique_id.endswith(old_suffix)
+    if entity.domain == Platform.BINARY_SENSOR and entity.unique_id.endswith(
+        old_suffix
     ):
-        return {
-            "new_unique_id": entity.unique_id[: -len(old_suffix)] + new_suffix
-        }
+        return {"new_unique_id": entity.unique_id[: -len(old_suffix)] + new_suffix}
 
     return {}
 
@@ -177,14 +174,18 @@ async def async_cleanup_device_registry(
     if mesh_device:
         connections = set(mesh_device.connections)
 
-    for tracker in new_data.get(CONF_DEVICE_TRACKERS_TO_REMOVE, []):
-        remove_velop_entity_from_registry(
-            hass,
-            config_entry.entry_id,
-            generate_unique_id(config_entry.entry_id, tracker),
-            Platform.DEVICE_TRACKER,
-        )
+    trackers_to_remove = new_data.get(CONF_DEVICE_TRACKERS_TO_REMOVE, [])
+    remove_velop_entities_from_registry(
+        hass,
+        config_entry.entry_id,
+        (
+            generate_unique_id(config_entry.entry_id, tracker)
+            for tracker in trackers_to_remove
+        ),
+        Platform.DEVICE_TRACKER,
+    )
 
+    for tracker in trackers_to_remove:
         # update local connection set based on coordinator data
         mesh_data = config_entry.runtime_data.coordinator_general.data
         if mesh_data:
