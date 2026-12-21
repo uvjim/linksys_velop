@@ -263,7 +263,7 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
         if mesh_data is None:
             raise UpdateFailed("Initial mesh snapshot is unavailable")
 
-        tracked_ids = set(self.config_entry.options.get(CONF_DEVICE_TRACKERS, []))
+        tracked_ids = set(self.config_entry.options.get(CONF_UI_DEVICES, []))
         self._initial_data = tuple(
             device
             for device in mesh_data.devices

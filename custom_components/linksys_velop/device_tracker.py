@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cached_property
 from typing import override
 
@@ -13,13 +13,12 @@ from homeassistant.components.device_tracker import (
 )
 from homeassistant.components.device_tracker import DOMAIN as ENTITY_DOMAIN
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyvelop.mesh_entity import AdapterInfo, DeviceEntity
 
 from .const import (
-    CONF_DEVICE_TRACKERS,
+    CONF_UI_DEVICES,
+    CONF_UI_PLACEHOLDER_DEVICE_ID,
     DEF_CONSIDER_HOME,
 )
 from .coordinator import (
@@ -32,7 +31,7 @@ from .entities import (
     LinksysVelopEntityDescription,
     TargetEntityType,
 )
-from .helpers import generate_unique_id, get_mesh_device_for_config_entry
+from .helpers import generate_unique_id
 from .logger import Logger
 
 # endregion
@@ -46,8 +45,6 @@ class LinksysVelopDeviceTrackerEntityDescription(
 ):
     """Describes Velop device tracker entity."""
 
-    name: str = field()
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -56,15 +53,17 @@ async def async_setup_entry(
 ) -> None:
     """Create entities for device trackers."""
 
-    adapter: list[AdapterInfo]
     device: DeviceEntity | None
     device_trackers: list[LinksysVelopDeviceTrackerCoordinatorEntity] = []
-    connections: set[tuple[str, str]] = set()
     mesh_data = config_entry.runtime_data.coordinator_general.data
     if mesh_data is None:
         return
 
-    for tracked_device in config_entry.options.get(CONF_DEVICE_TRACKERS, []):
+    for tracked_device in config_entry.options.get(CONF_UI_DEVICES, []):
+        # skip the placeholder device - it doesn't need a tracker
+        if tracked_device == config_entry.data.get(CONF_UI_PLACEHOLDER_DEVICE_ID):
+            continue
+
         device = config_entry.runtime_data.coordinator_general.get_device_by_id(
             tracked_device
         )
@@ -76,41 +75,13 @@ async def async_setup_entry(
                 LinksysVelopDeviceTrackerEntity(
                     coordinator=config_entry.runtime_data.coordinator_device_tracker,
                     description=LinksysVelopDeviceTrackerEntityDescription(
-                        name=device.name.value,
+                        name="",
                         key="",
-                        target_type=EntityType.MESH,
+                        target_type=EntityType.DEVICE,
                     ),
                     velop_id=tracked_device,
                 )
             )
-
-            # region #-- add the connection details to the connection set --#
-            #
-            # these will be used to ensure the device tracker entities are displayed as part
-            # of the Mesh device.
-            if adapter := list(device.adapter_info):
-                adi: AdapterInfo | None = next(iter(adapter), None)
-                if adi is not None:
-                    connections.add(
-                        (
-                            dr.CONNECTION_NETWORK_MAC,
-                            dr.format_mac(adi.mac),
-                        )
-                    )
-            # endregion
-
-    # region #-- merge the connection information in to the Mesh device --#
-    device_registry: DeviceRegistry = dr.async_get(hass)
-    mesh_device: DeviceEntry | None = get_mesh_device_for_config_entry(
-        hass, config_entry
-    )
-    if mesh_device is not None:
-        current_connections: set[tuple[str, str]] = mesh_device.connections
-        new_connections: set[tuple[str, str]] = current_connections | connections
-        device_registry.async_update_device(
-            mesh_device.id, new_connections=new_connections
-        )
-    # endregion
 
     async_add_entities(device_trackers)
 
@@ -120,7 +91,6 @@ class LinksysVelopDeviceTrackerEntity(
 ):
     """Representation of a device tracker."""
 
-    _attr_entity_registry_enabled_default = True
     entity_description: LinksysVelopDeviceTrackerEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
 
