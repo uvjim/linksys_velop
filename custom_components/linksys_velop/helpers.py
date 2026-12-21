@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from awesomeversion import AwesomeVersion
 from homeassistant.const import Platform
@@ -156,27 +156,47 @@ def remove_velop_device_from_registry(
         device_registry.async_remove_device(found_device.id)
 
 
-def remove_velop_entity_from_registry(
-    hass: HomeAssistant, config_entry_id: str, unique_id: str, platform: str | Platform
+def remove_velop_entities_from_registry(
+    hass: HomeAssistant,
+    config_entry_id: str,
+    unique_ids: Iterable[str],
+    platform: str | Platform,
 ) -> None:
-    """Remove an entity from the registry."""
+    """Remove matching entities from the registry.
+
+    :param hass: Home Assistant instance.
+    :param config_entry_id: ID of the configuration entry that owns the entities.
+    :param unique_ids: IDs of the entities to remove.
+    :param platform: Platform the entities must belong to.
+    """
+
+    ids_to_remove = dict.fromkeys(unique_ids)
+    if not ids_to_remove:
+        return
 
     entity_registry: EntityRegistry = er.async_get(hass)
     config_entities: list[RegistryEntry] = er.async_entries_for_config_entry(
         entity_registry, config_entry_id
     )
-    found_entity = next((e for e in config_entities if e.unique_id == unique_id), None)
-    if found_entity:
-        if found_entity.domain != str(platform):
+    entities_by_unique_id: dict[str, RegistryEntry] = {}
+    for entity in config_entities:
+        entities_by_unique_id.setdefault(entity.unique_id, entity)
+
+    for unique_id in ids_to_remove:
+        entity = entities_by_unique_id.get(unique_id)
+        if entity is None:
+            continue
+
+        if entity.domain != str(platform):
             _LOGGER.debug(
                 "entity found but platforms do not match, requested: %s, found: %s, skipping",
                 platform,
-                found_entity.domain,
+                entity.domain,
             )
-            return
+            continue
 
-        _LOGGER.debug("removing %s", found_entity.entity_id)
-        entity_registry.async_remove(found_entity.entity_id)
+        _LOGGER.debug("removing %s", entity.entity_id)
+        entity_registry.async_remove(entity.entity_id)
 
 
 async def async_get_integration_version(hass: HomeAssistant) -> AwesomeVersion | None:
