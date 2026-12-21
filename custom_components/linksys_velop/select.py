@@ -85,16 +85,14 @@ def get_current_reboot_schedule(mesh: MeshSnapshot, *args) -> str | None:
     return ret
 
 
-def get_placeholder_device_options(
-    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
+def get_placeholder_device_options_from_mesh(
+    mesh_data: MeshSnapshot | None,
 ) -> Mapping[str, str]:
     """Retrieve the list of device options available for the placeholder device.
 
-    :param: mesh: Current `MeshSnapshot` for determining available devices.
+    :param mesh_data: Current `MeshSnapshot` for determining available devices.
     :returns: Mapping containing the unique IDs and display names.
     """
-
-    mesh_data: MeshSnapshot | None = coordinator.data
     if mesh_data is None:
         return {}
 
@@ -111,6 +109,32 @@ def get_placeholder_device_options(
             ret[device.unique_id.value] = name
 
     return ret
+
+
+def get_placeholder_device_options(
+    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
+) -> Mapping[str, str]:
+    """Retrieve the placeholder device options for a coordinator.
+
+    :param coordinator: The coordinator containing the current mesh snapshot.
+    :returns: Mapping containing the unique IDs and display names.
+    """
+    return get_placeholder_device_options_from_mesh(coordinator.data)
+
+
+def get_current_placeholder_device(
+    mesh: MeshSnapshot, velop_id: str | None
+) -> str | None:
+    """Retrieve the selected placeholder device's display name.
+
+    :param mesh: Current mesh snapshot.
+    :param velop_id: Selected mesh device ID.
+    :returns: The display name for the selected device, if available.
+    """
+    if velop_id is None:
+        return None
+
+    return get_placeholder_device_options_from_mesh(mesh).get(velop_id)
 
 
 def get_device_icon(
@@ -272,6 +296,21 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSelectEntityDescription, ...]] = (
                     translation_key="ui_type",
                 ),
             ),
+            "placeholder_device": (
+                LinksysVelopSelectEntityDescription(
+                    entity_category=EntityCategory.CONFIG,
+                    key="",
+                    name="Devices",
+                    options_fn=lambda coordinator: list(
+                        get_placeholder_device_options(coordinator).values()
+                    ),
+                    placeholder_only=True,
+                    set_fn=async_update_placeholder_device,
+                    target_type=EntityType.DEVICE,
+                    translation_key="mesh_devices",
+                    value_fn=get_current_placeholder_device,
+                ),
+            ),
         }
     )
 )
@@ -377,31 +416,13 @@ def _plan_static_entities(
             target_id=device_id,
             scope=EntityType.DEVICE,
             descriptions=ENTITIES,
-            is_supported=lambda attr: hasattr(DeviceEntity, attr),
-            can_create=lambda description: True,
+            is_supported=lambda attr: (
+                attr == "placeholder_device" or hasattr(DeviceEntity, attr)
+            ),
+            can_create=lambda description, device_id=device_id: (
+                not description.placeholder_only or device_id == placeholder_id
+            ),
         )
-        if device_id == placeholder_id:
-            plan.create.append(
-                (
-                    device_id,
-                    LinksysVelopSelectEntityDescription(
-                        entity_category=EntityCategory.CONFIG,
-                        key="",
-                        name="Devices",
-                        options_fn=lambda coordinator: list(
-                            get_placeholder_device_options(coordinator).values()
-                        ),
-                        set_fn=async_update_placeholder_device,
-                        target_type=EntityType.DEVICE,
-                        translation_key="mesh_devices",
-                        value_fn=lambda mesh, velop_id: (
-                            get_placeholder_device_options(coordinator).get(velop_id)
-                            if velop_id is not None
-                            else None
-                        ),
-                    ),
-                )
-            )
         plans.append(plan)
 
     mesh_plan = build_entity_plan(

@@ -68,6 +68,7 @@ class LinksysVelopEntityDescription(EntityDescription):
     availability_fn: Callable[[TargetEntityType], bool] | None = None
     create_predicate: Callable[[TargetEntityType], bool] | None = None
     name: str = field()
+    placeholder_only: bool = False
     requires_device_online: bool = False
     requires_wireless_device: bool = False
     target_type: EntityType
