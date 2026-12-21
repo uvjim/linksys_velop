@@ -19,7 +19,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceEntry, DeviceRegistry
+from homeassistant.helpers.device_registry import DeviceRegistry
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pyvelop.exceptions import (
@@ -719,19 +719,6 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
             ):
                 self.config_entry.runtime_data.speedtest_latest_complete = None
         return mesh_data
-
-
-def get_mesh_device_for_config_entry(
-    hass: HomeAssistant, config_entry: LinksysVelopConfigEntry
-) -> DeviceEntry | None:
-    """Retrieve the Mesh device from the registry.
-
-    :param hass: Home Assistant root object.
-    :param config_entry: Config entry to look-up the mesh for.
-    :returns: `DeviceEntry` from the Home Assistant registry if one exists. `None` otherwise.
-    """
-
-    return get_registry_device(hass, config_entry.entry_id, config_entry.entry_id)
 
 
 def handle_missing_trackers(

@@ -5,6 +5,7 @@ import logging
 from collections.abc import Iterable, Sequence
 
 from awesomeversion import AwesomeVersion
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -120,6 +121,19 @@ def get_registry_device(
         (DOMAIN, device_id),
         config_entry_id,
     )
+
+
+def get_mesh_device_for_config_entry[T](
+    hass: HomeAssistant, config_entry: ConfigEntry[T]
+) -> DeviceEntry | None:
+    """Retrieve the Mesh device from the registry.
+
+    :param hass: Home Assistant root object.
+    :param config_entry: Config entry to look-up the mesh for.
+    :returns: `DeviceEntry` from the Home Assistant registry if one exists. `None` otherwise.
+    """
+
+    return get_registry_device(hass, config_entry.entry_id, config_entry.entry_id)
 
 
 def remove_velop_device_from_registry(

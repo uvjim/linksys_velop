@@ -25,7 +25,6 @@ from .const import (
 from .coordinator import (
     LinksysVelopConfigEntry,
     LinksysVelopDeviceTrackerDataUpdateCoordinator,
-    get_mesh_device_for_config_entry,
 )
 from .entities import (
     EntityType,
@@ -33,7 +32,7 @@ from .entities import (
     LinksysVelopEntityDescription,
     TargetEntityType,
 )
-from .helpers import generate_unique_id
+from .helpers import generate_unique_id, get_mesh_device_for_config_entry
 from .logger import Logger
 
 # endregion
