@@ -175,6 +175,11 @@ def get_devices(mesh: TargetEntityType, state: bool = True) -> list[dict[str, An
     return ret
 
 
+def get_guest_devices(mesh: TargetEntityType) -> list[dict[str, Any]]:
+    """Get online guest devices."""
+    return [device for device in get_devices(mesh) if device.get("guest_network")]
+
+
 def get_device_adapter_info(device: DeviceEntity, key: str) -> Any:
     """Retrieve the give details about a device adapter.
 
@@ -520,8 +525,8 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                 LinksysVelopSensorEntityDescription(
                     entity_category=EntityCategory.DIAGNOSTIC,
                     esa_fn=lambda target: (
-                        {"devices": get_devices(target, False)}
-                        if get_devices(target, False)
+                        {"devices": devices}
+                        if (devices := get_devices(target, False))
                         else {}
                     ),
                     key="",
@@ -538,7 +543,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                 LinksysVelopSensorEntityDescription(
                     entity_category=EntityCategory.DIAGNOSTIC,
                     esa_fn=lambda target: (
-                        {"devices": get_devices(target)} if get_devices(target) else {}
+                        {"devices": devices} if (devices := get_devices(target)) else {}
                     ),
                     key="",
                     name="Online Devices",
@@ -554,20 +559,8 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                 LinksysVelopSensorEntityDescription(
                     entity_category=EntityCategory.DIAGNOSTIC,
                     esa_fn=lambda target: (
-                        {
-                            "devices": (
-                                [
-                                    device
-                                    for device in get_devices(target)
-                                    if device.get("guest_network")
-                                ]
-                            )
-                        }
-                        if [
-                            device
-                            for device in get_devices(target)
-                            if device.get("guest_network")
-                        ]
+                        {"devices": devices}
+                        if (devices := get_guest_devices(target))
                         else {}
                     ),
                     key="",
@@ -576,13 +569,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     target_type=EntityType.MESH,
                     translation_key="guest_devices",
                     value_fn=lambda coordinator, target: (
-                        len(
-                            [
-                                device
-                                for device in get_devices(target)
-                                if device.get("guest_network")
-                            ]
-                        )
+                        len(get_guest_devices(target))
                         if isinstance(target, MeshSnapshot)
                         else None
                     ),
@@ -593,9 +580,7 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     entity_category=EntityCategory.DIAGNOSTIC,
                     entity_registry_enabled_default=False,
                     esa_fn=lambda target: (
-                        {
-                            "reservations": target.dhcp_reservations.to_dict(),
-                        }
+                        {"reservations": target.dhcp_reservations.to_dict()}
                         if isinstance(target, MeshSnapshot) and target.dhcp_reservations
                         else {}
                     ),
