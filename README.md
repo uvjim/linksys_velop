@@ -82,7 +82,7 @@ then the entities detailing storage partitions etc. will not be available.
 | Device | Blocked Times | ✔️ | Times of the week that are blocked | |
 | Device | Guest Network | ✔️ | | |
 | Device | Reserved IP | ✔️ | | |
-| Device | Status | ✔️ | | |
+| Device | Status | ✔️ | | This should not be confused with the [Device Tracker](#device-trackers). This shows the last reported status and is not subject to the [Consider Home](#timers) period. It is not affected by the [Device Tracker Interval](#timers) for [Device Trackers](#device-trackers) either. |
 | Mesh | Channel Scanning | ✖️ | | |
 | Mesh | Client Steering | ✖️ | | |
 | Mesh | DHCP Server | ✖️ | | |
@@ -121,7 +121,10 @@ like to reboot the primary node you must use the [Reboot Mesh](#actions) with th
 
 Each selected UI device has a device tracker for home/away presence. New tracker
 entities are disabled by default; enable them in Home Assistant when needed.
-Existing tracker entities retain their enabled or disabled state.
+
+| Location | Name | Enabled by default | Comments |
+| --- | --- | :---: | --- |
+| Device | As per mesh device | ✖️ | Not applicable to the [Device Browser](#ui-devices). This entity will be the main entity of the device. |
 
 ### Event
 
