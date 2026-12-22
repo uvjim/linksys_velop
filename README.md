@@ -247,12 +247,16 @@ backup to the cache.
 
 | Reason | Trigger | Resolution | Comments |
 | --- | --- | --- | --- |
+| Mesh device database failure | Raised when the Mesh reports a device database failure during integration setup or a coordinator update | Restart the Mesh manually | The integration cannot restart the Mesh for this repair. The repair clears when all coordinators that reported the failure have successfully updated |
 | Missing node | Raised when the given node no longer appears on the Mesh | Deletes the node device | This is based on the unique ID supplied by Linksys. If the node is still on the Mesh, and only its unique ID has changed, you should carry out the resolution and reload the integration |
 | Missing UI device | Raised when the device, selected to be shown in the UI, no longer appears on the Mesh | Deletes the UI device | This is based on the unique ID supplied by Linksys. If the device is still on the Mesh, and only its unique ID has changed, you should reconfigure the integration to use the device as a tracker again |
 
 ## Setup
 
 When setting up the integration you will be asked for the following information.
+
+If the mesh reports a device database failure during setup or device selection,
+restart the mesh manually and submit the retry form.
 
 ![Initial Setup Screen](images/setup_user.png)
 

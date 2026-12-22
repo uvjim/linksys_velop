@@ -29,6 +29,7 @@ from pyvelop.exceptions import (
     MeshAdminAccountLocked,
     MeshConnectionError,
     MeshCredentialCheckDelayed,
+    MeshDeviceDbFailure,
     MeshInvalidCredentials,
     MeshInvalidCredentialsNoRetry,
     MeshInvalidCredentialsWithDelay,
@@ -146,6 +147,7 @@ class ErrorDetails:
 class Steps(StrEnum):
     """Define the steps vailable to the config flow."""
 
+    DEVICE_LIST_RETRY = auto()
     ENTITY_OPTIONS = auto()
     EVENTS = auto()
     FINISH = auto()
@@ -517,6 +519,7 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._data: dict[str, Any] = {}
         self._mesh: Mesh | None = None
         self._options: dict[str, Any] = {}
+        self._device_list_retry_step: Steps | None = None
         self.task_delay: asyncio.Task[None] | None = None
         self.task_init: asyncio.Task[Mesh] | None = None
 
@@ -539,6 +542,24 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await mesh.async_authenticate_and_refresh()
 
         return mesh
+
+    async def async_step_device_list_retry(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Retry the operation that encountered a mesh database failure."""
+        if user_input is not None:
+            if self._device_list_retry_step == Steps.MESH_INITIALISE:
+                return await self.async_step_mesh_initialise()
+            if self._device_list_retry_step == Steps.UI_DEVICE:
+                return await self.async_step_ui_device()
+            raise RuntimeError("Device list retry has no originating step")
+
+        return self.async_show_form(
+            step_id=Steps.DEVICE_LIST_RETRY,
+            data_schema=vol.Schema({}),  # type: ignore
+            errors={"base": "mesh_device_db_failure"},
+            last_step=False,
+        )
 
     async def async_step_finish(self, *args) -> config_entries.ConfigFlowResult:
         """Finalise the configuration entry.
@@ -631,6 +652,10 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._error_details.set_error("admin_account_locked")
         except MeshConnectionError:
             self._error_details.set_error("connection_error", CONF_NODE)
+        except MeshDeviceDbFailure:
+            self.task_init = None
+            self._device_list_retry_step = Steps.MESH_INITIALISE
+            return self.async_show_progress_done(next_step_id=Steps.DEVICE_LIST_RETRY)
         except MeshCredentialCheckDelayed as exc:
             self._error_details.set_error(
                 "login_error_delayed",
@@ -845,7 +870,11 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._mesh is None:
             raise RuntimeError("Mesh has not been initialised")
 
-        devices = await async_get_device_labels(self._mesh)
+        try:
+            devices = await async_get_device_labels(self._mesh)
+        except MeshDeviceDbFailure:
+            self._device_list_retry_step = Steps.UI_DEVICE
+            return await self.async_step_device_list_retry()
         placeholders: dict[str, str] = {
             "docs_url": str(await _get_integration_docs_url(self.hass)),
             "flow_name": self.context.get(CONF_TITLE_PLACEHOLDERS, {}).get(
@@ -949,6 +978,20 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         self._devices: dict[str, str] | None = None
         self._error_details: ErrorDetails = ErrorDetails()
         self._options: dict[str, Any] = {}
+
+    async def async_step_device_list_retry(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Retry device retrieval after a mesh database failure."""
+        if user_input is not None:
+            return await self.async_step_ui_device()
+
+        return self.async_show_form(
+            step_id=Steps.DEVICE_LIST_RETRY,
+            data_schema=vol.Schema({}),  # type: ignore
+            errors={"base": "mesh_device_db_failure"},
+            last_step=False,
+        )
 
     async def async_step_entity_options(
         self, user_input: dict[str, Any] | None = None
@@ -1143,7 +1186,10 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         # retrieve devices
         if self._devices is None:
             mesh_api: Mesh = self.config_entry.runtime_data.api
-            self._devices = await async_get_device_labels(mesh_api)
+            try:
+                self._devices = await async_get_device_labels(mesh_api)
+            except MeshDeviceDbFailure:
+                return await self.async_step_device_list_retry()
 
         placeholders: dict[str, str] = {
             "docs_url": str(await _get_integration_docs_url(self.hass)),
