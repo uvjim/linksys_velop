@@ -16,6 +16,7 @@
             "login_error_delay": "Unable to login. You have {attempts_remaining} attempts remaining.",
             "login_error_delayed": "Unable to login. Mesh authentication is still in a cool down period.",
             "login_error_no_retry": "Unable to login. The lower bound of retry attempts has been reached. Please attempt to login using official Linksys interfaces.",
+            "mesh_device_db_failure": "The mesh device database has reported a failure. Restart the mesh manually, then try again.",
             "node_not_primary": "The primary node in the Velop mesh should be specified.",
             "node_timeout": "Timeout whilst contacting the node.",
             "unexpected_mesh_error": "An unexpected error occurred while connecting to the mesh. Please check the Home Assistant logs and try again."
@@ -25,6 +26,10 @@
             "task_init": "Initialising connection with the mesh"
         },
         "step": {
+            "device_list_retry": {
+                "description": "Submit to try again.",
+                "title": "Retry mesh operation"
+            },
             "device_trackers": {
                 "data": {
                     "tracked": "Available devices"
@@ -724,7 +729,14 @@
         }
     },
     "options": {
+        "error": {
+            "mesh_device_db_failure": "The mesh device database has reported a failure. Restart the mesh manually, then try again."
+        },
         "step": {
+            "device_list_retry": {
+                "description": "Submit to try again.",
+                "title": "Retry mesh operation"
+            },
             "device_trackers": {
                 "data": {
                     "tracked": "Available devices"
