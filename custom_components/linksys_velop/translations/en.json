@@ -683,6 +683,9 @@
         }
     },
     "issues": {
+        "mesh_device_db_failure": {
+            "title": "The mesh device database has failed. Restart the mesh manually."
+        },
         "missing_device_tracker": {
             "title": "{device_name} is missing",
             "fix_flow": {

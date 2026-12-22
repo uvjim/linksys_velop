@@ -27,6 +27,7 @@ from .const import (
     CONF_UI_DEVICES_TO_REMOVE,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DOMAIN,
+    ISSUE_MESH_DEVICE_DB_FAILURE,
     ISSUE_MISSING_DEVICE_TRACKER,
     ISSUE_MISSING_UI_DEVICE,
     ISSUE_TRACKER_UI_DEVICE_CONFLICT,
@@ -46,6 +47,53 @@ from .logger import Logger
 
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+
+
+def update_mesh_device_db_failure_issue(
+    hass: HomeAssistant,
+    config_entry: LinksysVelopConfigEntry,
+    coordinator: str,
+    *,
+    failed: bool,
+) -> None:
+    """Create or clear the shared mesh database failure issue."""
+    issue_registry = ir.async_get(hass)
+    issue_id = f"{ISSUE_MESH_DEVICE_DB_FAILURE}::{config_entry.entry_id}"
+    issue = issue_registry.async_get_issue(DOMAIN, issue_id)
+    reporting_coordinators: set[str] = set()
+    if issue is not None and issue.data is not None:
+        existing_coordinators = issue.data.get("coordinators", "")
+        if isinstance(existing_coordinators, str):
+            reporting_coordinators.update(
+                name for name in existing_coordinators.split(",") if name
+            )
+
+    if failed:
+        if coordinator in reporting_coordinators:
+            return
+        reporting_coordinators.add(coordinator)
+    else:
+        if coordinator not in reporting_coordinators:
+            return
+        reporting_coordinators.remove(coordinator)
+        if not reporting_coordinators:
+            issue_registry.async_delete(DOMAIN, issue_id)
+            return
+
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        config_entry_id=config_entry.entry_id,
+        data={
+            "config_entry": config_entry.entry_id,
+            "coordinators": ",".join(sorted(reporting_coordinators)),
+        },
+        is_fixable=False,
+        is_persistent=True,
+        severity=IssueSeverity.ERROR,
+        translation_key=ISSUE_MESH_DEVICE_DB_FAILURE,
+    )
 
 
 def create_missing_ui_issue(
