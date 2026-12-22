@@ -25,6 +25,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from pyvelop.exceptions import (
     MeshAdminAccountLocked,
     MeshConnectionError,
+    MeshDeviceDbFailure,
     MeshDeviceNotFoundResponse,
     MeshException,
     MeshInvalidCredentials,
@@ -57,7 +58,11 @@ from .exceptions import (
 )
 from .helpers import generate_unique_id, get_event_signal, get_registry_device
 from .logger import Logger
-from .repairs import create_missing_ui_issue, create_tracker_issue
+from .repairs import (
+    create_missing_ui_issue,
+    create_tracker_issue,
+    update_mesh_device_db_failure_issue,
+)
 
 # endregion
 
@@ -283,16 +288,29 @@ class LinksysVelopDeviceTrackerDataUpdateCoordinator(LinksysVelopDataUpdateCoord
         tracked_ids = tuple(self.async_contexts())
 
         try:
-            return await _safe_api_call(
+            devices = await _safe_api_call(
                 lambda: self.api.async_get_devices(tracked_ids),
                 (CONF_API_REQUEST_TIMEOUT, DEF_API_REQUEST_TIMEOUT),
                 self.config_entry,
             )
         except MeshDeviceNotFoundResponse as exc:
             handle_missing_trackers(self.hass, self.config_entry, exc.missing)
+            update_mesh_device_db_failure_issue(
+                self.hass, self.config_entry, "device_tracker", failed=False
+            )
             return exc.found
+        except MeshDeviceDbFailure as exc:
+            update_mesh_device_db_failure_issue(
+                self.hass, self.config_entry, "device_tracker", failed=True
+            )
+            raise UpdateFailed("Mesh reported a device database failure") from exc
         except MeshException as exc:
             raise UpdateFailed(type(exc).__name__) from exc
+
+        update_mesh_device_db_failure_issue(
+            self.hass, self.config_entry, "device_tracker", failed=False
+        )
+        return devices
 
     @override
     async def _async_update_data(self) -> tuple[DeviceEntity, ...] | None:
@@ -647,8 +665,19 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                     (CONF_API_REQUEST_TIMEOUT, DEF_API_REQUEST_TIMEOUT),
                     self.config_entry,
                 )
+            except MeshDeviceDbFailure as exc:
+                update_mesh_device_db_failure_issue(
+                    self.hass, self.config_entry, "general", failed=True
+                )
+                raise UpdateFailed(
+                    "Mesh reported a device database failure"
+                ) from exc
             except MeshException as exc:
                 raise UpdateFailed(type(exc).__name__) from exc
+
+        update_mesh_device_db_failure_issue(
+            self.hass, self.config_entry, "general", failed=False
+        )
 
         # index the current details for comparison
         nodes_by_id = _index_entities(
@@ -702,6 +731,11 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                 translation_domain=DOMAIN,
                 translation_key="node_not_primary",
             ) from exc
+        except MeshDeviceDbFailure as exc:
+            update_mesh_device_db_failure_issue(
+                self.hass, self.config_entry, "general", failed=True
+            )
+            raise UpdateFailed("Mesh reported a device database failure") from exc
         except MeshException as exc:
             raise UpdateFailed(type(exc).__name__) from exc
 
