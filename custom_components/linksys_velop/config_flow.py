@@ -857,9 +857,9 @@ class LinksysVelopConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._options.update(user_input)
             selected_devices = list(user_input.get(CONF_UI_DEVICES, []))
             if self._options.get(CONF_SELECT_TEMP_UI_DEVICE):
-                placeholder_id = self._data.get(
-                    CONF_UI_PLACEHOLDER_DEVICE_ID
-                ) or str(uuid.uuid4())
+                placeholder_id = self._data.get(CONF_UI_PLACEHOLDER_DEVICE_ID) or str(
+                    uuid.uuid4()
+                )
                 self._data[CONF_UI_PLACEHOLDER_DEVICE_ID] = placeholder_id
                 selected_devices.append(placeholder_id)
             else:

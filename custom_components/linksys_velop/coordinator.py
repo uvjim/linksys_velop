@@ -662,9 +662,7 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                 update_mesh_device_db_failure_issue(
                     self.hass, self.config_entry, "general", failed=True
                 )
-                raise UpdateFailed(
-                    "Mesh reported a device database failure"
-                ) from exc
+                raise UpdateFailed("Mesh reported a device database failure") from exc
             except MeshException as exc:
                 raise UpdateFailed(type(exc).__name__) from exc
 
