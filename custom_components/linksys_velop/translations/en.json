@@ -258,6 +258,11 @@
                 }
             }
         },
+        "image": {
+            "image": {
+                "name": "Image"
+            }
+        },
         "select": {
             "mesh_devices": {
                 "name": "Devices"
@@ -724,7 +729,7 @@
                 },
                 "data_description": {
                     "allow_mesh_reboot": "Creates a button on the Mesh service that allows rebooting of the whole mesh.",
-                    "node_images": "Path to the velop images, e.g. /local/velop_images."
+                    "node_images": "Filesystem directory containing PNG images, e.g. /config/velop_images."
                 },
                 "description": "Options below allow for additional configuration/creation of certain entities.",
                 "title": "{flow_name}: Entity Options"

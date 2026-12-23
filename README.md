@@ -138,6 +138,18 @@ Available events are: -
 | New device found | When the integration carries out its normal polling period and a device with a new unique ID is found | The unique ID for comparison is the one provided by Linksys |
 | New node found | When the integration carries out its normal polling period and a node with a new unique ID is found | The unique ID for comparison is the one provided by Linksys |
 
+### Image
+
+| Location | Name | Enabled by default | Comments |
+| --- | --- | :---: | --- |
+| Device | Image | ✔️ | Image for the device's selected icon, including the Device Browser |
+| Node | Image | ✔️ | Image for the node's model |
+
+Image entities are created when a Velop image path is configured. Device images
+update after the Icon select changes or the mesh reports an external icon change.
+Replacing an image file is detected on a subsequent coordinator update if its
+modification time or size changes.
+
 ### Select
 
 | Location | Name | Enabled by default | Primary value | Additional Information | Comments |
@@ -336,14 +348,16 @@ not be very useful for you.
 
 ![Configure Entity Options](images/config_entity_options.png)
 
-* `Velop image path`: the path to the folder location containing the images to
-  use for integration purposes. This is currently used for to set the entity
-  picture for various entities. It relies on the `http` integration from Home
-  Assistant, details of which can be found at
-  [Home Assistant HTTP Integration](https://www.home-assistant.io/integrations/http)
-  , and more specifically
-  [Home Assistant Hosting Files](https://www.home-assistant.io/integrations/http#hosting-files)
-  for the path to place the files in.
+* `Velop image path`: a filesystem directory containing PNG images, for example
+  `/config/velop_images`. Relative paths are resolved from the Home Assistant
+  configuration directory. Name node images after their model and device images
+  after their icon type (for example `MX4200.png`). Home Assistant must have
+  permission to read the directory and files. Images are served through Home
+  Assistant's image proxy rather than requiring public hosting in `www`.
+  Existing `/local/...` paths continue to refer to files under `www`.
+  During the transition, the existing sensor, select and update picture
+  attributes still use this option as a URL, so filesystem paths do not work
+  for those attributes.
 * `Allow rebooting the Mesh`: creates a button on the Mesh entity that allows
   rebooting the whole mesh.
 

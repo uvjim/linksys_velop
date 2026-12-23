@@ -55,6 +55,7 @@ _PLATFORMS: tuple[Platform, ...] = (
     Platform.BUTTON,
     Platform.DEVICE_TRACKER,
     Platform.EVENT,
+    Platform.IMAGE,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
