@@ -2,7 +2,7 @@
 
 # region #-- imports --#
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, cast, override
@@ -25,10 +25,8 @@ from .entities import (
     EntityType,
     LinksysVelopEntityDescription,
     LinksysVelopGeneralCoordinatorEntity,
-    TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
-    get_node_picture,
     should_create_entity,
 )
 from .entity_setup import PlannedEntityPlatform, setup_entity_platform
@@ -46,12 +44,6 @@ class LinksysVelopUpdateEntityDescription(
     """Describes Velop update entity."""
 
     name: str = field()
-    pic_fn: (
-        Callable[
-            [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType], str | None
-        ]
-        | None
-    ) = None
 
 
 ENTITIES: Mapping[str, tuple[LinksysVelopUpdateEntityDescription, ...]] = (
@@ -62,7 +54,6 @@ ENTITIES: Mapping[str, tuple[LinksysVelopUpdateEntityDescription, ...]] = (
                     device_class=UpdateDeviceClass.FIRMWARE,
                     key="",
                     name="Update",
-                    pic_fn=get_node_picture,
                     requires_device_online=True,
                     target_type=EntityType.NODE,
                     translation_key="update",
@@ -89,17 +80,6 @@ class LinksysVelopUpdateEntity(LinksysVelopGeneralCoordinatorEntity, UpdateEntit
 
         ret: bool = False
         ret = mesh_data.firmware_update_setting != FirmwareUpdatePolicy.MANUAL
-
-        return ret
-
-    @property
-    @override
-    def entity_picture(self) -> str | None:
-
-        ret: str | None = None
-
-        if self.entity_description.pic_fn is not None:
-            ret = self.entity_description.pic_fn(self.coordinator, self._get_target())
 
         return ret
 

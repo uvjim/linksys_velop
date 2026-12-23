@@ -21,7 +21,6 @@ from pyvelop.mesh import MeshSnapshot
 from pyvelop.mesh_entity import ConnectionType, DeviceEntity, NodeEntity, NodeType
 
 from .const import (
-    CONF_NODE_IMAGES,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DOMAIN,
     PYVELOP_AUTHOR,
@@ -394,25 +393,6 @@ def combine_entity_plans[DescriptionT: LinksysVelopEntityDescription](
         combined.remove.update(plan.remove)
 
     return combined
-
-
-def get_node_picture(
-    coordinator: LinksysVelopGeneralDataUpdateCoordinator, target: TargetEntityType
-) -> str | None:
-    """Retrieve the path to the icon to show for a node.
-
-    :param coordinator: The data update coordinator.
-    :param target: The mesh entity to retrieve the icon for.
-    :returns: The path to the icon, or None if unavailable.
-    """
-    if not isinstance(target, NodeEntity):
-        return None
-
-    prefix: str = coordinator.config_entry.options.get(CONF_NODE_IMAGES, "")
-    if not prefix:
-        return None
-
-    return f"{prefix.rstrip('/').strip()}/{target.model}.png"
 
 
 def has_wireless_device_adapter(target: TargetEntityType) -> bool:

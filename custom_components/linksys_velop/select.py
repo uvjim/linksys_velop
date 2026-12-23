@@ -17,7 +17,6 @@ from pyvelop.mesh import MeshSnapshot, ScheduledRebootInterval
 from pyvelop.mesh_entity import EMPTY_NAME, AdapterInfo, DeviceEntity, UiType
 
 from .const import (
-    CONF_NODE_IMAGES,
     CONF_UI_DEVICES,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DOMAIN,
@@ -53,12 +52,6 @@ class LinksysVelopSelectEntityDescription(
     name: str = field()
     options_fn: (
         Callable[[LinksysVelopGeneralDataUpdateCoordinator], Iterable[str]] | None
-    ) = None
-    pic_fn: (
-        Callable[
-            [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType], str | None
-        ]
-        | None
     ) = None
     set_fn: (
         Callable[
@@ -135,27 +128,6 @@ def get_current_placeholder_device(
         return None
 
     return get_placeholder_device_options_from_mesh(mesh).get(velop_id)
-
-
-def get_device_icon(
-    coordinator: LinksysVelopGeneralDataUpdateCoordinator,
-    target: TargetEntityType,
-) -> str | None:
-    """Retrieve the path to the icon to show for target.
-
-    :param coordinator: The data update coordinator used to refresh the mesh state.
-    :param target: The mesh entity to retrieve the icon for.
-    :returns: Path to the icon.
-    """
-
-    if not isinstance(target, DeviceEntity):
-        return
-
-    prefix: str = coordinator.config_entry.options.get(CONF_NODE_IMAGES, "")
-    if not prefix:
-        return
-
-    return f"{prefix.rstrip('/').strip()}/{target.ui_type}.png"
 
 
 def get_device_icon_options(
@@ -290,7 +262,6 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSelectEntityDescription, ...]] = (
                     options_fn=lambda coordinator: get_device_icon_options(
                         coordinator.hass, "ui_type"
                     ),
-                    pic_fn=get_device_icon,
                     set_fn=async_update_device_icon,
                     target_type=EntityType.DEVICE,
                     translation_key="ui_type",
@@ -349,16 +320,6 @@ class LinksysVelopSelectEntity(LinksysVelopGeneralCoordinatorEntity, SelectEntit
             return ret
 
         return self._attr_current_option
-
-    @property
-    @override
-    def entity_picture(self) -> str | None:
-
-        ret: str | None = None
-        if callable(self.entity_description.pic_fn):
-            ret = self.entity_description.pic_fn(self.coordinator, self._get_target())
-
-        return ret
 
     @property
     @override

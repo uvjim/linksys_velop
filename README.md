@@ -155,7 +155,7 @@ modification time or size changes.
 | Location | Name | Enabled by default | Primary value | Additional Information | Comments |
 | --- | --- | :---: | --- | --- | --- |
 | Device | Devices | ✔️ | Selected device to show in the UI | Allows selecting of a device to show the information for the Device Browser | Only available if [Device Browser](#entity-options) is enabled |
-| Device | Icon | ✔️ | | Set the icon based on a predefined list (the list matches that used by the Linksys App/Web UI) | The `entity_picture` attribute will be set if `node_images` are configured, see [Entity Options](#entity-options) |
+| Device | Icon | ✔️ | | Set the icon based on a predefined list (the list matches that used by the Linksys App/Web UI) | |
 | Mesh | Scheduled Reboot | ✔️ | The schedule used for the automatic reboot of the mesh | | See details [Scheduled Reboot on Linksys](https://support.linksys.com/kb/article/4960-en/) |
 
 ### Sensors
@@ -197,7 +197,7 @@ modification time or size changes.
 | Node | Connected Devices | ✔️ | Count of connected devices | List of online devices with the following details name, internal ID on the mesh, guest network, IPv4 address, IPv6 address, MAC, negotiated speed, connection type, Wi-Fi band, RSSI, timestamp for RSSI reading, signal strength, parent name | |
 | Node | Last Reboot | ✖️ | Timestamp when the node last rebooted | | It's unclear if the timer starts at boot time or based on a particular service |
 | Node | Last Update Check | ✖️ | Timestamp when the last check for a firmware update was made | | |
-| Node | Model | ✔️ | | | The `entity_picture` attribute will be set if `node_images` are configured, see [Entity Options](#entity-options) |
+| Node | Model | ✔️ | | | |
 | Node | Parent Name | ✔️ | | IP address of the parent | only available if a secondary node |
 | Node | Serial | ✔️ | | | |
 | Node | Type | ✔️ | Primary/Secondary | | |
@@ -355,9 +355,6 @@ not be very useful for you.
   permission to read the directory and files. Images are served through Home
   Assistant's image proxy rather than requiring public hosting in `www`.
   Existing `/local/...` paths continue to refer to files under `www`.
-  During the transition, the existing sensor, select and update picture
-  attributes still use this option as a URL, so filesystem paths do not work
-  for those attributes.
 * `Allow rebooting the Mesh`: creates a button on the Mesh entity that allows
   rebooting the whole mesh.
 
