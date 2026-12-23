@@ -55,7 +55,6 @@ from .entities import (
     TargetEntityType,
     build_entity_plan,
     combine_entity_plans,
-    get_node_picture,
     has_wireless_device_adapter,
     is_secondary_node_with_backhaul,
     is_secondary_node_with_potentially_wireless_backhaul,
@@ -77,12 +76,6 @@ class LinksysVelopSensorEntityDescription(
 
     name: str = field()
     esa_fn: Callable[[TargetEntityType], dict[str, Any]] | None = None
-    pic_fn: (
-        Callable[
-            [LinksysVelopGeneralDataUpdateCoordinator, TargetEntityType], str | None
-        ]
-        | None
-    ) = None
     value_fn: (
         Callable[
             [
@@ -675,7 +668,6 @@ ENTITIES: Mapping[str, tuple[LinksysVelopSensorEntityDescription, ...]] = (
                     entity_category=EntityCategory.DIAGNOSTIC,
                     key="model",
                     name="Model",
-                    pic_fn=get_node_picture,
                     target_type=EntityType.NODE,
                     translation_key="model",
                 ),
@@ -930,16 +922,6 @@ class LinksysVelopSensorEntity(LinksysVelopGeneralCoordinatorEntity, SensorEntit
     entity_description: LinksysVelopSensorEntityDescription
     _entity_domain: str = ENTITY_DOMAIN
     _unrecorded_attributes = frozenset({"devices"})
-
-    @property
-    @override
-    def entity_picture(self) -> str | None:
-
-        ret: str | None = None
-        if self.entity_description.pic_fn is not None:
-            ret = self.entity_description.pic_fn(self.coordinator, self._get_target())
-
-        return ret
 
     @property
     @override

@@ -135,5 +135,8 @@ pyvelop/
 # Docker
 docker-compose.yml
 
+# ignore images
+velop_images/
+
 # temporarily ignore tests
 tests/
