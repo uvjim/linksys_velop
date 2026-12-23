@@ -361,6 +361,8 @@ async def async_setup_entry(
     # setup platforms
     _LOGGER.debug("setting up platforms: %s", list(map(str, _PLATFORMS)))
     await hass.config_entries.async_forward_entry_setups(config_entry, _PLATFORMS)
+    # re-run the sync so that via_device_id gets set at the earliest opportunity
+    coordinator_general.sync_ui_devices_after_platform_setup()
 
     return True
 

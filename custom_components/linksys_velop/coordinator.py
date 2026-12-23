@@ -625,6 +625,11 @@ class LinksysVelopGeneralDataUpdateCoordinator(LinksysVelopDataUpdateCoordinator
                 else:
                     remove_ui_device_from_options(self.hass, self.config_entry, ui_id)
 
+    @callback
+    def sync_ui_devices_after_platform_setup(self) -> None:
+        """Sync UI-device parents once their registry entries have been created."""
+        self._sync_ui_devices(dr.async_get(self.hass), self._devices_by_id)
+
     async def _async_get_mesh_data(self) -> MeshSnapshot | None:
         """Get all data from the mesh and sync states with Home Assistant.
 
