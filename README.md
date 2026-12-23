@@ -25,7 +25,6 @@ Home Assistant integration for the Linksys Velop Wi-Fi system.
 * [Setup](#setup)
 * [Configurable Options](#configurable-options)
   * [Timers](#timers)
-  * [Device Trackers](#device-trackers-1)
   * [UI Devices](#ui-devices)
   * [Events](#events)
   * [Entity Options](#entity-options)
@@ -83,7 +82,7 @@ then the entities detailing storage partitions etc. will not be available.
 | Device | Blocked Times | ✔️ | Times of the week that are blocked | |
 | Device | Guest Network | ✔️ | | |
 | Device | Reserved IP | ✔️ | | |
-| Device | Status | ✔️ | | |
+| Device | Status | ✔️ | | This should not be confused with the [Device Tracker](#device-trackers). This shows the last reported status and is not subject to the [Consider Home](#timers) period. It is not affected by the [Device Tracker Interval](#timers) for [Device Trackers](#device-trackers) either. |
 | Mesh | Channel Scanning | ✖️ | | |
 | Mesh | Client Steering | ✖️ | | |
 | Mesh | DHCP Server | ✖️ | | |
@@ -120,13 +119,12 @@ like to reboot the primary node you must use the [Reboot Mesh](#actions) with th
 
 ### Device Trackers
 
-These are selectable and are presented as part of the configuration at both
-install time and from reconfiguring the integration.
+Each selected UI device has a device tracker for home/away presence. New tracker
+entities are disabled by default; enable them in Home Assistant when needed.
 
-Device trackers should be enabled by default and will be seen as entities of the
-mesh. This is achieved by adding the MAC address to the known connections for the
-Mesh device. You will see these in the Home Assistant UI. When the tracker is
-removed, the MAC is also removed from the Mesh device.
+| Location | Name | Enabled by default | Comments |
+| --- | --- | :---: | --- |
+| Device | As per mesh device | ✖️ | Not applicable to the [Device Browser](#ui-devices). This entity will be the main entity of the device. |
 
 ### Event
 
@@ -250,13 +248,15 @@ backup to the cache.
 | Reason | Trigger | Resolution | Comments |
 | --- | --- | --- | --- |
 | Mesh device database failure | Raised when the Mesh reports a device database failure during integration setup or a coordinator update | Restart the Mesh manually | The integration cannot restart the Mesh for this repair. The repair clears when all coordinators that reported the failure have successfully updated |
-| Missing device tracker | Raised when the device, used for device tracking, no longer appears on the Mesh | Deletes the device tracker entity | This is based on the unique ID supplied by Linksys. If the device is still on the Mesh, and only its unique ID has changed, you should reconfigure the integration to use the device as a tracker again |
 | Missing node | Raised when the given node no longer appears on the Mesh | Deletes the node device | This is based on the unique ID supplied by Linksys. If the node is still on the Mesh, and only its unique ID has changed, you should carry out the resolution and reload the integration |
 | Missing UI device | Raised when the device, selected to be shown in the UI, no longer appears on the Mesh | Deletes the UI device | This is based on the unique ID supplied by Linksys. If the device is still on the Mesh, and only its unique ID has changed, you should reconfigure the integration to use the device as a tracker again |
 
 ## Setup
 
 When setting up the integration you will be asked for the following information.
+
+If the mesh reports a device database failure during setup or device selection,
+restart the mesh manually and submit the retry form.
 
 ![Initial Setup Screen](images/setup_user.png)
 
@@ -276,12 +276,13 @@ When setting up the integration you will be asked for the following information.
 * `Response Timeout`: the number of seconds to wait for a response from
   an individual request to the API, default `10s`
 
-![Configure Device Trackers](images/config_device_trackers.png)
+![Configure UI Devices](images/config_ui_devices.png)
 
 * `Available devices`: a multi-select list of the devices found on the mesh.
+* `Enable the Device Browser`: browse device details without selecting each device.
 
 On successful set up the following screen will be seen detailing the Mesh
-device and the individual nodes found in the mesh.
+device, its nodes, and any selected UI devices.
 
 ![Final Setup Screen](images/setup_final.png)
 
@@ -301,23 +302,11 @@ It is possible to configure the following options for the integration.
 * `Response Timeout`: the number of seconds to wait for a response from
   an individual request to the API, default `10s`
 
-### Device Trackers
-
-Use trackers for home/away presence, typically for mobile devices. A device
-shouldn't also be selected as a UI device because they server different
-purposes.
-
-![Configure Device Trackers](images/config_device_trackers.png)
-
-* `Available devices`: a multi-select list of the devices found on the mesh.
-
 ### UI Devices
 
 A UI device is one which is available on the mesh and you would like to have
-further information available in Home Assistant. It could be that you want to
-create automations based on a device signal strength, parent node or state
-(without using a `device tracker`). You would use a UI device if your intention
-was to also use the available values in automations or scripts.
+further information available in Home Assistant. Its entities can be used in
+automations or scripts, including its device tracker for presence detection.
 
 If you only need to occasionally look at these values then you can enable the
 Device Browser option.
@@ -329,16 +318,6 @@ Device Browser option.
   displayed in the official interfaces as `Network Device`
 * `Enable the Device Browser`: creates a device whose entities will be populated
   with the details of the mesh device selected by the [select](#select) entity.
-
-### Device Role Conflicts
-
-This screen is shown when a device has been selected as both a tracker and a UI
-device.
-
-![Device Conflict Resolution](images/config_device_conflict_resolution.png)
-
-You can choose here to use the device as a device tracker or as a UI device.
-The device will automatically be removed from the other selection.
 
 ### Events
 

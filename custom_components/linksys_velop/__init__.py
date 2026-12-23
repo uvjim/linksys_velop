@@ -23,6 +23,7 @@ from .const import (
     CONF_NODE,
     CONF_REDACT_OPTIONS,
     CONF_SELECT_TEMP_UI_DEVICE,
+    CONF_UI_DEVICES,
     CONF_UI_DEVICES_TO_REMOVE,
     CONF_UI_PLACEHOLDER_DEVICE_ID,
     DEF_API_REQUEST_TIMEOUT,
@@ -34,17 +35,15 @@ from .coordinator import (
     LinksysVelopDeviceTrackerDataUpdateCoordinator,
     LinksysVelopGeneralDataUpdateCoordinator,
     LinksysVelopRuntimeData,
-    handle_missing_trackers,
 )
 from .helpers import (
     async_get_integration_version,
     generate_unique_id,
     get_mesh_device_for_config_entry,
     remove_velop_device_from_registry,
-    remove_velop_entities_from_registry,
 )
 from .logger import Logger
-from .repairs import create_or_clear_tracker_ui_device_conflict_issues
+from .repairs import clear_obsolete_tracker_issues
 from .services import async_setup_services
 
 # endregion
@@ -168,50 +167,12 @@ async def async_cleanup_device_registry(
     """
     new_data = {**config_entry.data}
 
-    # remove device trackers
-    connections = set()
-    mesh_device = get_mesh_device_for_config_entry(hass, config_entry)
-    if mesh_device:
-        connections = set(mesh_device.connections)
-
-    trackers_to_remove = new_data.get(CONF_DEVICE_TRACKERS_TO_REMOVE, [])
-    remove_velop_entities_from_registry(
-        hass,
-        config_entry.entry_id,
-        (
-            generate_unique_id(config_entry.entry_id, tracker)
-            for tracker in trackers_to_remove
-        ),
-        Platform.DEVICE_TRACKER,
-    )
-
-    for tracker in trackers_to_remove:
-        # update local connection set based on coordinator data
-        mesh_data = config_entry.runtime_data.coordinator_general.data
-        if mesh_data:
-            device = next(
-                (d for d in mesh_data.devices if d.unique_id.value == tracker), None
-            )
-            if device:
-                adi = next(iter(device.adapter_info), None)
-                if adi:
-                    connections.discard(
-                        (dr.CONNECTION_NETWORK_MAC, dr.format_mac(adi.mac))
-                    )
-
-    # update mesh device in registry
-    if mesh_device:
-        dr.async_get(hass).async_update_device(
-            mesh_device.id, new_connections=connections
-        )
-
     # remove UI devices after updating the mesh connections. A UI device may
     # already have been merged into the Mesh registry entry by a MAC collision.
     for ui_device in new_data.get(CONF_UI_DEVICES_TO_REMOVE, []):
         remove_velop_device_from_registry(hass, ui_device, config_entry.entry_id)
     new_data[CONF_UI_DEVICES_TO_REMOVE] = []
 
-    new_data[CONF_DEVICE_TRACKERS_TO_REMOVE] = []
     return new_data
 
 
@@ -302,6 +263,31 @@ async def async_migrate_entry(
             minor_version=0,
         )
 
+    if config_entry.version == 4:
+        # merge device trackers with UI devices.
+        tracked: list[str] = new_options.pop(CONF_DEVICE_TRACKERS, [])
+        new_options[CONF_UI_DEVICES] = list(
+            set(new_options.get(CONF_UI_DEVICES, [])).union(tracked)
+        )
+
+        # remove the trackers to remove data key as it is no longer required
+        new_data.pop(CONF_DEVICE_TRACKERS_TO_REMOVE, None)
+
+        # remove the mesh connections
+        mesh_device = get_mesh_device_for_config_entry(hass, config_entry)
+        if mesh_device is not None:
+            dr.async_get(hass).async_update_device(
+                mesh_device.id, new_connections=set()
+            )
+
+        ret = hass.config_entries.async_update_entry(
+            config_entry,
+            data=new_data,
+            options=new_options,
+            version=5,
+            minor_version=0,
+        )
+
     _LOGGER.debug(
         "migration to configuration version %s.%s successful",
         config_entry.version,
@@ -353,7 +339,7 @@ async def async_setup_entry(
     coordinator_general = _create_general_coordinator(hass, config_entry, mesh_api)
     coordinator_device_tracker = (
         _create_device_tracker_coordinator(hass, config_entry, mesh_api)
-        if config_entry.options.get(CONF_DEVICE_TRACKERS)
+        if config_entry.options.get(CONF_UI_DEVICES)
         else None
     )
 
@@ -363,27 +349,12 @@ async def async_setup_entry(
         coordinator_general=coordinator_general,
         coordinator_device_tracker=coordinator_device_tracker,
     )
+    clear_obsolete_tracker_issues(hass, config_entry)
     await coordinator_general.async_config_entry_first_refresh()
     if coordinator_device_tracker is not None:
-        if (mesh_data := coordinator_general.data) is not None:
-            available_ids = {
-                device_id
-                for device in mesh_data.devices
-                if (device_id := device.unique_id.value) is not None
-            }
-            missing_ids = tuple(
-                tracker_id
-                for tracker_id in config_entry.options.get(CONF_DEVICE_TRACKERS, [])
-                if tracker_id not in available_ids
-            )
-            if missing_ids:
-                handle_missing_trackers(hass, config_entry, missing_ids)
         await coordinator_device_tracker.async_config_entry_first_refresh()
 
-    create_or_clear_tracker_ui_device_conflict_issues(hass, config_entry)
-
-    # Apply pending removals before entities are registered. In particular,
-    # clear tracker MAC connections before a resolved UI device is set up.
+    # Apply pending removals before entities are registered.
     updated_data = await async_cleanup_device_registry(hass, config_entry)
     hass.config_entries.async_update_entry(config_entry, data=updated_data)
 

@@ -30,13 +30,6 @@
                 "description": "Submit to try again.",
                 "title": "Retry mesh operation"
             },
-            "device_trackers": {
-                "data": {
-                    "tracked": "Available devices"
-                },
-                "description": "Use trackers for home/away presence, typically for mobile devices. A device shouldn't also be selected as a UI device, see the [integration documentation]({docs_url}).",
-                "title": "{flow_name}: Device Trackers"
-            },
             "reauth_confirm": {
                 "data": {
                     "password": "Password"
@@ -52,6 +45,17 @@
                 },
                 "description": "Set the various timers for the integration",
                 "title": "{flow_name}: Timers"
+            },
+            "ui_device": {
+                "data": {
+                    "select_temp_ui_device": "Enable the Device Browser",
+                    "ui_devices": "Available devices"
+                },
+                "data_description": {
+                    "select_temp_ui_device": "Exposes details for the currently selected Velop device through a UI device. Use this when you need device details occasionally without adding that device as a permanent UI device."
+                },
+                "description": "Select devices to expose their details and tracker entities in Home Assistant. For details on demand, enable the Device Browser instead. See the [integration documentation]({docs_url}).",
+                "title": "{flow_name}: UI Devices"
             },
             "user": {
                 "data": {
@@ -689,18 +693,8 @@
     },
     "issues": {
         "mesh_device_db_failure": {
-            "title": "The mesh device database has failed. Restart the mesh manually."
-        },
-        "missing_device_tracker": {
-            "title": "{device_name} is missing",
-            "fix_flow": {
-                "step": {
-                    "confirm_removal": {
-                        "title": "Remove the device tracker",
-                        "description": "{device_name} is no longer on the Mesh or it's unique ID has changed. Click submit to remove the device tracker from Home Assistant."
-                    }
-                }
-            }
+            "title": "The mesh reported a failure while accessing its device database.",
+            "description": "The mesh reported a failure while accessing its device database. Restart the mesh manually; this issue will clear once database access recovers."
         },
         "missing_ui_device": {
             "title": "UI device is missing: {device_name}",
@@ -709,20 +703,6 @@
                     "confirm_removal": {
                         "title": "Remove the device",
                         "description": "The {device_name} UI device is no longer on the Mesh or it's unique ID has changed. Click submit to remove it from Home Assistant."
-                    }
-                }
-            }
-        },
-        "tracker_ui_device_conflict": {
-            "title": "{flow_name}: {device_name} is selected as both a tracker and a UI device",
-            "fix_flow": {
-                "step": {
-                    "resolve": {
-                        "title": "Resolve the device role",
-                        "description": "Choose whether {device_name} should remain a device tracker or a UI device. It will be removed from the other selection automatically.",
-                        "data": {
-                            "device_role": "Device role"
-                        }
                     }
                 }
             }
@@ -736,13 +716,6 @@
             "device_list_retry": {
                 "description": "Submit to try again.",
                 "title": "Retry mesh operation"
-            },
-            "device_trackers": {
-                "data": {
-                    "tracked": "Available devices"
-                },
-                "description": "Use trackers for home/away presence, typically for mobile devices. A device shouldn't also be selected as a UI device, see the [integration documentation]({docs_url}).",
-                "title": "{flow_name}: Device Trackers"
             },
             "entity_options": {
                 "data": {
@@ -766,7 +739,6 @@
             },
             "init": {
                 "menu_options": {
-                    "device_trackers": "Device Trackers",
                     "entity_options": "Entity Options",
                     "events": "Events",
                     "logging": "Logging",
@@ -791,10 +763,6 @@
                 "description": "Set the various timers for the integration.",
                 "title": "{flow_name}: Timers"
             },
-            "tracker_ui_device_conflict": {
-                "description": "Choose the role for each overlapping device. It will be removed from the other selection automatically.",
-                "title": "{flow_name}: Resolve device selection conflicts"
-            },
             "ui_device": {
                 "data": {
                     "select_temp_ui_device": "Enable the Device Browser",
@@ -803,18 +771,12 @@
                 "data_description": {
                     "select_temp_ui_device": "Exposes details for the currently selected Velop device through a UI device. Use this when you need device details occasionally without adding that device as a permanent UI device."
                 },
-                "description": "Use UI devices for additional Velop entities and device details. A device shouldn't also be selected as a tracker. For details on demand, enable the Device Browser option instead. See the [integration documentation]({docs_url}).",
+                "description": "Select devices to expose their details and tracker entities in Home Assistant. For details on demand, enable the Device Browser instead. See the [integration documentation]({docs_url}).",
                 "title": "{flow_name}: UI Devices"
             }
         }
     },
     "selector": {
-        "tracker_ui_device_conflict": {
-            "options": {
-                "tracker": "Keep as a device tracker",
-                "ui_device": "Keep as a UI device"
-            }
-        },
         "events_options": {
             "options": {
                 "mesh_rebooted": "Mesh rebooted",
