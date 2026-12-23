@@ -693,7 +693,8 @@
     },
     "issues": {
         "mesh_device_db_failure": {
-            "title": "The mesh device database has failed. Restart the mesh manually."
+            "title": "The mesh reported a failure while accessing its device database.",
+            "description": "The mesh reported a failure while accessing its device database. Restart the mesh manually; this issue will clear once database access recovers."
         },
         "missing_ui_device": {
             "title": "UI device is missing: {device_name}",
