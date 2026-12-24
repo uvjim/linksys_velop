@@ -1,6 +1,56 @@
 {
     "entity": {
         "binary_sensor": {
+            "blocked_times": {
+                "default": "mdi:clock-remove-outline"
+            },
+            "channel_scanning": {
+                "default": "mdi:wifi-arrow-left-right"
+            },
+            "client_steering": {
+                "default": "mdi:account-switch-outline"
+            },
+            "dhcp_server": {
+                "default": "mdi:server",
+                "state": {
+                    "off": "mdi:server-network-off",
+                    "on": "mdi:server-network"
+                }
+            },
+            "express_forwarding": {
+                "default": "mdi:plus-network-outline"
+            },
+            "guest_network": {
+                "default": "mdi:account-group"
+            },
+            "multi_link_operation": {
+                "default": "mdi:arrow-decision-auto-outline"
+            },
+            "node_steering": {
+                "default": "mdi:router-network"
+            },
+            "reserved_ip": {
+                "state": {
+                    "off": "mdi:bookmark-remove-outline",
+                    "on": "mdi:bookmark-check-outline"
+                }
+            },
+            "sip": {
+                "default": "mdi:phone-voip",
+                "state": {
+                    "off": "mdi:phone-remove-outline",
+                    "on": "mdi:phone-check-outline"
+                }
+            },
+            "speedtest_status": {
+                "default": "mdi:progress-question"
+            },
+            "upnp_allow_change_settings": {
+                "default": "mdi:account-cog-outline"
+            },
+            "upnp_allow_disable_internet": {
+                "default": "mdi:web-cancel"
+            },
             "wan_status": {
                 "state": {
                     "off": "mdi:web-off",
@@ -26,12 +76,18 @@
             }
         },
         "select": {
+            "mesh_devices": {
+                "default": "mdi:devices"
+            },
             "mesh_scheduled_reboot": {
                 "state": {
                     "monthly": "mdi:calendar-month-outline",
                     "off": "mdi:calendar-remove-outline",
                     "weekly": "mdi:calendar-week-outline"
                 }
+            },
+            "ui_type": {
+                "default": "mdi:image-edit-outline"
             }
         },
         "sensor": {
@@ -44,11 +100,77 @@
                     "wireless": "mdi:wifi"
                 }
             },
+            "backhaul_friendly_signal_strength": {
+                "default": "mdi:signal-variant"
+            },
+            "backhaul_last_checked": {
+                "default": "mdi:archive-clock"
+            },
+            "backhaul_speed": {
+                "default": "mdi:speedometer"
+            },
+            "blocked_sites": {
+                "default": "mdi:link-lock"
+            },
+            "connected_devices": {
+                "default": "mdi:lan-connect"
+            },
+            "dhcp_reservations": {
+                "default": "mdi:bookmark-outline"
+            },
             "download_bandwidth": {
                 "default": "mdi:cloud-download-outline"
             },
+            "ethernet_port_info": {
+                "default": "mdi:ethernet"
+            },
+            "friendly_signal_strength": {
+                "default": "mdi:signal-variant"
+            },
+            "guest_devices": {
+                "default": "mdi:account-multiple-outline"
+            },
+            "id": {
+                "default": "mdi:identifier"
+            },
+            "ip": {
+                "default": "mdi:ip-outline"
+            },
+            "ipv6": {
+                "default": "mdi:ip"
+            },
+            "last_update_check": {
+                "default": "mdi:cloud-arrow-down-outline"
+            },
+            "mac": {
+                "default": "mdi:chip"
+            },
+            "mac_filtering_addresses": {
+                "default": "mdi:filter-outline"
+            },
+            "mac_filtering_mode": {
+                "default": "mdi:filter-cog-outline"
+            },
+            "manufacturer": {
+                "default": "mdi:watermark"
+            },
+            "model": {
+                "default": "mdi:tag-outline"
+            },
             "node_last_reboot": {
                 "default": "mdi:clock-start"
+            },
+            "node_type": {
+                "default": "mdi:shape-outline"
+            },
+            "offline_devices": {
+                "default": "mdi:lan-disconnect"
+            },
+            "online_devices": {
+                "default": "mdi:lan-connect"
+            },
+            "operating_system": {
+                "default": "mdi:application-cog-outline"
             },
             "parent_name": {
                 "default": "mdi:family-tree"
@@ -56,8 +178,14 @@
             "serial": {
                 "default": "mdi:barcode"
             },
+            "speedtest_last_run": {
+                "default": "mdi:archive-clock"
+            },
             "speedtest_latency": {
                 "default": "mdi:timer-sync-outline"
+            },
+            "speedtest_progress": {
+                "default": "mdi:progress-helper"
             },
             "speedtest_result": {
                 "default": "mdi:keyboard-return"
@@ -87,6 +215,12 @@
                     "off": "mdi:account-off",
                     "on": "mdi:account"
                 }
+            },
+            "upnp": {
+                "default": "mdi:home-search-outline"
+            },
+            "wps": {
+                "default": "mdi:gesture-tap-button"
             }
         }
     },
