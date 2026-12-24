@@ -259,6 +259,7 @@ backup to the cache.
 
 | Reason | Trigger | Resolution | Comments |
 | --- | --- | --- | --- |
+| Image directory unavailable | Raised when the configured image directory is missing, inaccessible or invalid | Fix the directory or its permissions, or update or clear the image path in Entity Options | One warning is raised per mesh. It clears when the directory becomes usable or the image path is cleared |
 | Mesh device database failure | Raised when the Mesh reports a device database failure during integration setup or a coordinator update | Restart the Mesh manually | The integration cannot restart the Mesh for this repair. The repair clears when all coordinators that reported the failure have successfully updated |
 | Missing node | Raised when the given node no longer appears on the Mesh | Deletes the node device | This is based on the unique ID supplied by Linksys. If the node is still on the Mesh, and only its unique ID has changed, you should carry out the resolution and reload the integration |
 | Missing UI device | Raised when the device, selected to be shown in the UI, no longer appears on the Mesh | Deletes the UI device | This is based on the unique ID supplied by Linksys. If the device is still on the Mesh, and only its unique ID has changed, you should reconfigure the integration to use the device as a tracker again |
@@ -352,7 +353,13 @@ not be very useful for you.
   `/config/velop_images`. Relative paths are resolved from the Home Assistant
   configuration directory. Name node images after their model and device images
   after their icon type (for example `MX4200.png`). Home Assistant must have
-  permission to read the directory and files. Images are served through Home
+  permission to read the directory and files. The directory must exist when
+  configuring it, and relative and `/local/...` paths must stay inside the
+  configuration directory. The path is also checked when images are used;
+  an invalid path does not prevent the rest of the integration from loading.
+  An invalid directory creates a warning repair that clears after the path is
+  corrected or disabled.
+  Leave the path empty to disable image entities. Images are served through Home
   Assistant's image proxy rather than requiring public hosting in `www`.
   Existing `/local/...` paths continue to refer to files under `www`.
 * `Allow rebooting the Mesh`: creates a button on the Mesh entity that allows

@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import override
@@ -12,10 +13,11 @@ from homeassistant.components.image import DOMAIN as ENTITY_DOMAIN
 from homeassistant.components.image import ImageEntity, ImageEntityDescription
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 from pyvelop.mesh_entity import DeviceEntity, NodeEntity
 
-from .const import CONF_NODE_IMAGES, CONF_UI_DEVICES
+from .const import CONF_NODE_IMAGES, CONF_UI_DEVICES, DEF_SCAN_INTERVAL
 from .coordinator import (
     LinksysVelopConfigEntry,
     LinksysVelopGeneralDataUpdateCoordinator,
@@ -29,6 +31,9 @@ from .entities import (
     combine_entity_plans,
 )
 from .entity_setup import PlannedEntityPlatform, setup_entity_platform
+from .exceptions import ImageDirectoryError
+from .helpers import validate_image_directory
+from .repairs import update_image_directory_issue
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,31 +89,49 @@ def _image_path(directory: Path, image_name: str) -> Path:
     return image_path
 
 
-def _image_metadata(directory: Path, image_name: str) -> tuple[int, int]:
+def _image_metadata(
+    hass: HomeAssistant, configured_path: str, image_name: str
+) -> tuple[int, int] | None:
     """Find when an image was last changed and how large it is.
 
-    :param directory: Folder containing the images.
+    :param hass: Home Assistant instance.
+    :param configured_path: Configured folder containing the images.
     :param image_name: Image name without the `.png` ending.
-    :returns: The last change time in nanoseconds and the size in bytes.
+    :returns: The last change time in nanoseconds and size in bytes,
+        or None if no folder is configured.
     """
+    directory = validate_image_directory(hass, configured_path)
+    if directory is None:
+        return None
     stat = _image_path(directory, image_name).stat()
     return stat.st_mtime_ns, stat.st_size
 
 
-def _read_image(directory: Path, image_name: str) -> bytes | None:
+def _read_image(
+    hass: HomeAssistant, configured_path: str, image_name: str
+) -> bytes | None:
     """Read an image from the chosen folder.
 
-    :param directory: Folder containing the images.
+    :param hass: Home Assistant instance.
+    :param configured_path: Configured folder containing the images.
     :param image_name: Image name without the `.png` ending.
     :returns: The image as bytes, or None if it cannot be read.
     """
     try:
+        directory = validate_image_directory(hass, configured_path)
+        if directory is None:
+            return None
         return _image_path(directory, image_name).read_bytes()
+    except ImageDirectoryError as err:
+        _LOGGER.warning("Unable to read Linksys image: %s", err)
     except ValueError as err:
         _LOGGER.warning("%s", err)
     except OSError as err:
         _LOGGER.warning(
-            "Unable to read Linksys image %r in %s: %s", image_name, directory, err
+            "Unable to read Linksys image %r in %s: %s",
+            image_name,
+            configured_path,
+            err,
         )
     return None
 
@@ -160,25 +183,6 @@ class LinksysVelopImageEntity(LinksysVelopGeneralCoordinatorEntity, ImageEntity)
 
         return target.unique_id.value, str(image_name) if image_name else None
 
-    def _image_directory(self) -> Path | None:
-        """Find the folder containing the images.
-
-        :returns: The folder path, or None if no path is set.
-        """
-        configured_path: str = self.coordinator.config_entry.options.get(
-            CONF_NODE_IMAGES, ""
-        ).strip()
-        if not configured_path:
-            return None
-        if configured_path == "/local" or configured_path.startswith("/local/"):
-            return Path(self.hass.config.path("www")) / (
-                configured_path.removeprefix("/local").lstrip("/")
-            )
-        directory = Path(configured_path)
-        if not directory.is_absolute():
-            return Path(self.hass.config.path(configured_path))
-        return directory
-
     async def _async_file_metadata(
         self, image_source: tuple[str | None, str | None] | None
     ) -> tuple[int, int] | None:
@@ -188,16 +192,18 @@ class LinksysVelopImageEntity(LinksysVelopGeneralCoordinatorEntity, ImageEntity)
         :returns: The last change time in nanoseconds and size in bytes,
             or None if the image is unavailable or cannot be checked.
         """
-        directory = self._image_directory()
-        if image_source is None or not image_source[1] or directory is None:
+        configured_path = self.coordinator.config_entry.options.get(
+            CONF_NODE_IMAGES, ""
+        )
+        if image_source is None or not image_source[1] or not configured_path.strip():
             self._last_file_error = None
             return None
 
         try:
             metadata = await self.hass.async_add_executor_job(
-                _image_metadata, directory, image_source[1]
+                _image_metadata, self.hass, configured_path, image_source[1]
             )
-        except (OSError, ValueError) as err:
+        except (ImageDirectoryError, OSError, ValueError) as err:
             error = f"{type(err).__name__}: {err}"
             if error != self._last_file_error:
                 _LOGGER.warning("Unable to check Linksys image metadata: %s", error)
@@ -286,12 +292,14 @@ class LinksysVelopImageEntity(LinksysVelopGeneralCoordinatorEntity, ImageEntity)
         if image_source is None or not (image_name := image_source[1]):
             return None
 
-        directory = self._image_directory()
-        if directory is None:
+        configured_path = self.coordinator.config_entry.options.get(
+            CONF_NODE_IMAGES, ""
+        )
+        if not configured_path.strip():
             return None
 
         return await self.hass.async_add_executor_job(
-            _read_image, directory, image_name
+            _read_image, self.hass, configured_path, image_name
         )
 
 
@@ -364,6 +372,29 @@ def _create_planned_entities(
     )
 
 
+async def _async_update_image_directory_issue(
+    hass: HomeAssistant, config_entry: LinksysVelopConfigEntry
+) -> None:
+    """Check the image folder and update its repair.
+
+    :param hass: The Home Assistant instance.
+    :param config_entry: The settings for this mesh.
+    """
+    while True:
+        configured_path = config_entry.options.get(CONF_NODE_IMAGES, "")
+        error: ImageDirectoryError | None = None
+        if configured_path.strip():
+            try:
+                await hass.async_add_executor_job(
+                    validate_image_directory, hass, configured_path
+                )
+            except ImageDirectoryError as err:
+                error = err
+        if configured_path == config_entry.options.get(CONF_NODE_IMAGES, ""):
+            update_image_directory_issue(hass, config_entry, error)
+            return
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: LinksysVelopConfigEntry,
@@ -375,6 +406,39 @@ async def async_setup_entry(
     :param config_entry: The settings for this mesh.
     :param async_add_entities: The function used to add the image entities.
     """
+    await _async_update_image_directory_issue(hass, config_entry)
+
+    if config_entry.options.get(CONF_NODE_IMAGES, "").strip():
+        check_task: asyncio.Task[None] | None = None
+
+        @callback
+        def schedule_directory_check(_: datetime) -> None:
+            """Start a folder check, stopping any earlier check still running.
+
+            :param _: The time supplied by Home Assistant.
+            """
+            nonlocal check_task
+            if check_task is not None:
+                check_task.cancel()
+            check_task = hass.async_create_task(
+                _async_update_image_directory_issue(hass, config_entry)
+            )
+
+        @callback
+        def cancel_directory_check() -> None:
+            """Stop a folder check that is still running."""
+            if check_task is not None:
+                check_task.cancel()
+
+        interval = (
+            config_entry.runtime_data.coordinator_general.update_interval
+            or timedelta(seconds=DEF_SCAN_INTERVAL)
+        )
+        config_entry.async_on_unload(
+            async_track_time_interval(hass, schedule_directory_check, interval)
+        )
+        config_entry.async_on_unload(cancel_directory_check)
+
     setup_entity_platform(
         config_entry,
         async_add_entities,

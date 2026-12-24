@@ -64,10 +64,13 @@ from .const import (
     DEF_SELECT_TEMP_UI_DEVICE,
     DOMAIN,
     ST_IGD,
+    ImageDirectoryErrorReason,
 )
+from .exceptions import ImageDirectoryError
 from .helpers import (
     async_get_device_labels,
     async_get_integration_version,
+    validate_image_directory,
 )
 from .logger import Logger
 
@@ -1003,22 +1006,38 @@ class LinksysOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         :returns: The next config flow result.
         """
 
+        form_options = self._options
         if user_input is not None:
-            # update options --#
-            self._options.update(user_input)
+            try:
+                await self.hass.async_add_executor_job(
+                    validate_image_directory,
+                    self.hass,
+                    user_input.get(CONF_NODE_IMAGES, ""),
+                )
+            except ImageDirectoryError as err:
+                if err.reason == ImageDirectoryErrorReason.INVALID:
+                    _LOGGER.warning("%s", err)
+                self._error_details.set_error(
+                    f"image_directory_{err.reason.value}", CONF_NODE_IMAGES
+                )
+                form_options = {**self._options, **user_input}
+            else:
+                self._options.update(user_input)
 
-            # create a unique id for the placeholder device
-            if self._data.get(CONF_UI_PLACEHOLDER_DEVICE_ID) is None:
-                self._data.update({CONF_UI_PLACEHOLDER_DEVICE_ID: str(uuid.uuid4())})
+                # create a unique id for the placeholder device
+                if self._data.get(CONF_UI_PLACEHOLDER_DEVICE_ID) is None:
+                    self._data.update(
+                        {CONF_UI_PLACEHOLDER_DEVICE_ID: str(uuid.uuid4())}
+                    )
 
-            return await self.async_step_logging()
+                return await self.async_step_logging()
 
         placeholders: dict[str, str] = {"flow_name": self.config_entry.title}
         errors, placeholders = self._error_details.consume(placeholders)
 
         return self.async_show_form(
             step_id=Steps.ENTITY_OPTIONS,
-            data_schema=_build_schema_step(Steps.ENTITY_OPTIONS, self._options),  # type: ignore
+            data_schema=_build_schema_step(Steps.ENTITY_OPTIONS, form_options),  # type: ignore
             description_placeholders=placeholders,
             errors=errors,
             last_step=False,

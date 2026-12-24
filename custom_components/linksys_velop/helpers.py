@@ -2,7 +2,10 @@
 
 # region #-- imports --#
 import logging
+import os
+import stat
 from collections.abc import Iterable, Sequence
+from pathlib import Path
 
 from awesomeversion import AwesomeVersion
 from homeassistant.config_entries import ConfigEntry
@@ -17,13 +20,87 @@ from homeassistant.util import slugify
 from pyvelop.mesh import Mesh
 from pyvelop.mesh_entity import DeviceEntity
 
-from .const import DOMAIN, EventSubTypes
+from .const import DOMAIN, EventSubTypes, ImageDirectoryErrorReason
+from .exceptions import ImageDirectoryError
 from .logger import Logger
 
 # endregion
 
 
 _LOGGER: Logger = Logger(logging.getLogger(__name__))
+
+
+def resolve_image_directory(hass: HomeAssistant, configured_path: str) -> Path | None:
+    """Translate a configured image directory into a filesystem path.
+
+    :param hass: Home Assistant instance.
+    :param configured_path: The configured filesystem path or legacy /local path.
+    :returns: The directory path, or None if no path is set.
+    """
+    configured_path = configured_path.strip()
+    if not configured_path:
+        return None
+    if configured_path == "/local" or configured_path.startswith("/local/"):
+        return Path(hass.config.path("www")) / (
+            configured_path.removeprefix("/local").lstrip("/")
+        )
+    directory = Path(configured_path)
+    if not directory.is_absolute():
+        return Path(hass.config.path(configured_path))
+    return directory
+
+
+def validate_image_directory(hass: HomeAssistant, configured_path: str) -> Path | None:
+    """Resolve and validate an image directory; perform filesystem checks off-loop.
+
+    :param hass: Home Assistant instance.
+    :param configured_path: The configured filesystem path or legacy /local path.
+    :returns: The resolved directory, or None if no path is set.
+    :raises ImageDirectoryError: If the directory is invalid or inaccessible.
+    """
+    directory = resolve_image_directory(hass, configured_path)
+    if directory is None:
+        return None
+
+    try:
+        resolved = directory.resolve()
+        path = configured_path.strip()
+        is_config_relative = (
+            not Path(path).is_absolute()
+            or path == "/local"
+            or path.startswith("/local/")
+        )
+        if is_config_relative and not resolved.is_relative_to(
+            Path(hass.config.path()).resolve()
+        ):
+            raise ImageDirectoryError(
+                ImageDirectoryErrorReason.OUTSIDE_CONFIG, configured_path
+            )
+        if not stat.S_ISDIR(resolved.stat().st_mode):
+            raise ImageDirectoryError(
+                ImageDirectoryErrorReason.NOT_DIRECTORY, configured_path
+            )
+        if not os.access(resolved, os.R_OK | os.X_OK):
+            raise ImageDirectoryError(
+                ImageDirectoryErrorReason.NOT_ACCESSIBLE, configured_path
+            )
+    except FileNotFoundError as err:
+        raise ImageDirectoryError(
+            ImageDirectoryErrorReason.NOT_FOUND, configured_path
+        ) from err
+    except NotADirectoryError as err:
+        raise ImageDirectoryError(
+            ImageDirectoryErrorReason.NOT_DIRECTORY, configured_path
+        ) from err
+    except PermissionError as err:
+        raise ImageDirectoryError(
+            ImageDirectoryErrorReason.NOT_ACCESSIBLE, configured_path
+        ) from err
+    except (OSError, ValueError) as err:
+        raise ImageDirectoryError(
+            ImageDirectoryErrorReason.INVALID, configured_path, str(err)
+        ) from err
+    return resolved
 
 
 def get_event_signal(entry_id: str, event_type: EventSubTypes) -> str:

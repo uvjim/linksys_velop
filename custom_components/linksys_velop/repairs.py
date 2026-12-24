@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 from typing import TYPE_CHECKING, Any, cast
 
 import voluptuous as vol
@@ -17,17 +18,55 @@ from homeassistant.helpers.issue_registry import IssueSeverity
 from .const import (
     CONF_UI_DEVICES,
     DOMAIN,
+    ISSUE_IMAGE_DIRECTORY,
     ISSUE_MESH_DEVICE_DB_FAILURE,
     ISSUE_MISSING_DEVICE_TRACKER,
     ISSUE_MISSING_UI_DEVICE,
     ISSUE_TRACKER_UI_DEVICE_CONFLICT,
 )
+from .exceptions import ImageDirectoryError
 from .helpers import remove_velop_device_from_registry
 
 if TYPE_CHECKING:
     from .coordinator import LinksysVelopConfigEntry
 
 # endregion
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def update_image_directory_issue(
+    hass: HomeAssistant,
+    config_entry: LinksysVelopConfigEntry,
+    error: ImageDirectoryError | None,
+) -> None:
+    """Create or clear the repair for the image folder.
+
+    :param hass: The Home Assistant instance.
+    :param config_entry: The settings for this mesh.
+    :param error: The folder problem, or None if the folder is usable or not set.
+    """
+    registry = ir.async_get(hass)
+    issue_id = f"{ISSUE_IMAGE_DIRECTORY}::{config_entry.entry_id}"
+    if error is None:
+        registry.async_delete(DOMAIN, issue_id)
+        return
+
+    translation_key = f"{ISSUE_IMAGE_DIRECTORY}_{error.reason.value}"
+    previous = registry.async_get_issue(DOMAIN, issue_id)
+    if previous is None or previous.translation_key != translation_key:
+        _LOGGER.warning("Unable to use Linksys image directory: %s", error)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        config_entry_id=config_entry.entry_id,
+        is_fixable=False,
+        is_persistent=False,
+        severity=IssueSeverity.WARNING,
+        translation_key=translation_key,
+        translation_placeholders={"name": config_entry.title},
+    )
 
 
 def update_mesh_device_db_failure_issue(
@@ -37,7 +76,15 @@ def update_mesh_device_db_failure_issue(
     *,
     failed: bool,
 ) -> None:
-    """Create or clear the shared mesh database failure issue."""
+    """Update the shared repair for a mesh database problem.
+
+    The repair is cleared when no part of the integration is reporting a problem.
+
+    :param hass: The Home Assistant instance.
+    :param config_entry: The settings for this mesh.
+    :param coordinator: The name of the part reporting the result.
+    :param failed: Whether the mesh reported a database problem.
+    """
     issue_registry = ir.async_get(hass)
     issue_id = f"{ISSUE_MESH_DEVICE_DB_FAILURE}::{config_entry.entry_id}"
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
@@ -83,7 +130,13 @@ def create_missing_ui_issue(
     device: DeviceEntry,
     ui_id: str,
 ) -> None:
-    """Create a Home Assistant issue for a missing UI device."""
+    """Create a repair for a missing UI device.
+
+    :param hass: The Home Assistant instance.
+    :param config_entry: The settings for this mesh.
+    :param device: The missing device's Home Assistant record.
+    :param ui_id: The device's ID on the mesh.
+    """
     name = device.name_by_user or device.name
     ir.async_create_issue(
         hass,
@@ -105,7 +158,11 @@ def create_missing_ui_issue(
 def clear_obsolete_tracker_issues(
     hass: HomeAssistant, config_entry: LinksysVelopConfigEntry
 ) -> None:
-    """Clear obsolete tracker repairs belonging to this config entry."""
+    """Clear old tracker repairs belonging to this mesh.
+
+    :param hass: The Home Assistant instance.
+    :param config_entry: The settings for this mesh.
+    """
     issue_registry = ir.async_get(hass)
     entry_id = config_entry.entry_id
     conflict_prefix = f"{ISSUE_TRACKER_UI_DEVICE_CONFLICT}::{entry_id}"
@@ -132,7 +189,14 @@ async def async_create_fix_flow(
     issue_id: str,
     data: dict[str, str | int | float | None] | None,
 ) -> RepairsFlow:
-    """Create flow."""
+    """Create the steps for fixing a repair.
+
+    :param hass: The Home Assistant instance.
+    :param issue_id: The ID of the repair to fix.
+    :param data: Extra information supplied with the repair, if any.
+    :returns: The steps for fixing a missing UI device.
+    :raises ValueError: If the repair is not recognised.
+    """
     if issue_id.startswith(ISSUE_MISSING_UI_DEVICE):
         return IssueMissingUIDeviceRepairFlow()
 
@@ -145,13 +209,21 @@ class IssueMissingUIDeviceRepairFlow(RepairsFlow):
     async def async_step_init(
         self, _: dict[str, str] | None = None
     ) -> RepairsFlowResult:
-        """Handle the first step of a fix flow."""
+        """Show the first step for removing a missing UI device.
+
+        :param _: Information supplied by Home Assistant, if any.
+        :returns: The form asking for confirmation.
+        """
         return await self.async_step_confirm_removal()
 
     async def async_step_confirm_removal(
         self, user_input: dict[str, str] | None = None
     ) -> RepairsFlowResult:
-        """Handle the confirm step of a fix flow."""
+        """Ask for confirmation and remove the missing UI device.
+
+        :param user_input: The submitted form, or None when first shown.
+        :returns: The confirmation form or the completed repair result.
+        """
         if user_input is not None:
             repair_data = self.data or {}
             velop_id = str(repair_data.get("velop_id", ""))
