@@ -697,6 +697,26 @@
         }
     },
     "issues": {
+        "image_directory_invalid": {
+            "title": "{name}: image directory unavailable",
+            "description": "Home Assistant could not check the image directory. Check the logs for details. Open the integration's options and update or clear the Velop image path in Entity Options."
+        },
+        "image_directory_not_accessible": {
+            "title": "{name}: image directory unavailable",
+            "description": "Home Assistant cannot read or access the image directory. Check its permissions, or open the integration's options and update or clear the Velop image path in Entity Options."
+        },
+        "image_directory_not_directory": {
+            "title": "{name}: image directory unavailable",
+            "description": "The configured image path is not a directory. Open the integration's options and update or clear the Velop image path in Entity Options."
+        },
+        "image_directory_not_found": {
+            "title": "{name}: image directory unavailable",
+            "description": "The configured image directory does not exist. Create it, or open the integration's options and update or clear the Velop image path in Entity Options."
+        },
+        "image_directory_outside_config": {
+            "title": "{name}: image directory unavailable",
+            "description": "The configured relative or /local image path resolves outside the Home Assistant configuration directory. Open the integration's options and update or clear the Velop image path in Entity Options."
+        },
         "mesh_device_db_failure": {
             "title": "The mesh reported a failure while accessing its device database.",
             "description": "The mesh reported a failure while accessing its device database. Restart the mesh manually; this issue will clear once database access recovers."
@@ -715,6 +735,11 @@
     },
     "options": {
         "error": {
+            "image_directory_invalid": "The image directory path could not be checked. Check the path and Home Assistant logs.",
+            "image_directory_not_accessible": "Home Assistant cannot read or access the image directory.",
+            "image_directory_not_directory": "The image path must be a directory.",
+            "image_directory_not_found": "The image directory does not exist.",
+            "image_directory_outside_config": "Relative and /local image paths must stay inside the Home Assistant configuration directory.",
             "mesh_device_db_failure": "The mesh device database has reported a failure. Restart the mesh manually, then try again."
         },
         "step": {

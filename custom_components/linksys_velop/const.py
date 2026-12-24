@@ -24,6 +24,16 @@ class EventSubTypes(StrEnum):
     NEW_NODE_FOUND = auto()
 
 
+class ImageDirectoryErrorReason(StrEnum):
+    """Reasons a configured image directory cannot be used."""
+
+    INVALID = auto()
+    NOT_ACCESSIBLE = auto()
+    NOT_DIRECTORY = auto()
+    NOT_FOUND = auto()
+    OUTSIDE_CONFIG = auto()
+
+
 DOMAIN: str = "linksys_velop"
 
 CONF_ALLOW_MESH_REBOOT: str = "allow_mesh_reboot"
@@ -52,6 +62,7 @@ DEF_SCAN_INTERVAL: int = 60
 DEF_SCAN_INTERVAL_DEVICE_TRACKER: int = 10
 DEF_SELECT_TEMP_UI_DEVICE: bool = False
 
+ISSUE_IMAGE_DIRECTORY: str = "image_directory"
 ISSUE_MESH_DEVICE_DB_FAILURE: str = "mesh_device_db_failure"
 ISSUE_MISSING_UI_DEVICE: str = "missing_ui_device"
 # Retained to clear repairs created by earlier versions.
